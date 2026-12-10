@@ -1,5 +1,6 @@
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 
 # Create your models here.
@@ -39,5 +40,19 @@ class User(AbstractUser):
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
+    warehouse_id = int | None
+
+    warehouse = models.ForeignKey(
+        "inventory.Warehouse", on_delete=models.PROTECT, null=True, blank=True, related_name="staff"
+    )
 
     objects = UserManager()  # pyright: ignore[reportAssignmentType]
+
+    def clean(self):
+        super().clean()
+
+        if self.role == self.Role.CUSTOMER and self.warehouse_id:
+            raise ValidationError({"warehouse": "Customer cannot be assigned to a warehouse."})
+        if self.role in (self.Role.PACKER, self.Role.RIDER):
+            if not self.warehouse_id:
+                raise ValidationError({"warehouse": "Warehouse assignment is required"})

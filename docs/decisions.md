@@ -2,16 +2,16 @@
 
 This document records the architectural and technical decisions made during the development of QuickCart.
 
-## Day 1 — Project Initialization
+## 1. Project Architecture
 
 - Selected Django and Django REST Framework for backend development.
-- Selected PostgreSQL as the relational database for data integrity and transaction management.
+- Selected PostgreSQL for data integrity and transaction management.
 - Used a Python virtual environment to isolate project dependencies.
 - Organized the project into modular Django applications.
 - Used Git and GitHub for version control.
 - Used environment variables to manage sensitive configuration.
 
-## Day 2 — Custom User Model
+## 2. Custom User Model
 
 - Extended Django's AbstractUser to support custom authentication requirements.
 - Removed username-based authentication and used email as the primary login identifier.
@@ -19,9 +19,7 @@ This document records the architectural and technical decisions made during the 
 - Defined four user roles: customer, admin, packer, and rider.
 - Used Django's built-in password hashing mechanism.
 
-## Day 8 — Authentication and Security
-
-Implemented ahead of the original development schedule.
+## 3. Authentication and Security
 
 - Implemented user registration with email and password validation.
 - Normalized email addresses and prevented case-insensitive duplicate registrations.
@@ -30,10 +28,10 @@ Implemented ahead of the original development schedule.
 - Configured access and refresh tokens.
 - Set the access token lifetime to 30 minutes.
 - Implemented scoped authentication rate limiting of 10 requests per minute.
-- Used pytest and pytest-django for automated testing.
-- Successfully verified 20 automated authentication tests.
 
-## Day 3 — Catalog Models
+## 4. Catalog Management
+
+### Data Modeling
 
 - Created Category and Product models.
 - Established a one-to-many relationship between categories and products.
@@ -44,14 +42,6 @@ Implemented ahead of the original development schedule.
 - Added a composite database index on category and is_active.
 - Introduced is_active to support product deactivation without permanent deletion.
 
-## Day 9 — Customer Permission
-
-- Added IsCustomer permission to restrict customer-only APIs.
-- Used authentication and role checks to control access.
-- Added 5 permission tests covering anonymous users and all four roles.
-- All 67 automated tests passed.
-- IsCustomer will be used in the Cart and Checkout APIs.
-
 ### SKU Implementation
 
 - Added a unique Stock Keeping Unit (SKU) to identify individual products.
@@ -61,6 +51,12 @@ Implemented ahead of the original development schedule.
 - Generated initial SKUs using existing product primary keys.
 - Enforced SKU uniqueness and non-nullability at the database level.
 
+### Catalog APIs
+
+- Used DRF APIView for explicit control over API behavior.
+- Implemented category and product management endpoints.
+- Optimized product queries using select_related to reduce unnecessary database queries.
+
 ### Django Admin
 
 - Customized Category and Product admin interfaces.
@@ -68,13 +64,74 @@ Implemented ahead of the original development schedule.
 - Enabled product searching by name and SKU.
 - Enabled filtering by category and active status.
 
-### Verification
+## 5. Authorization and Permissions
 
-- Passed all seven manual catalog model tests.
-- Passed all 20 existing automated authentication tests.
+- Implemented role-based access control.
+- Added IsCustomer permission to restrict customer-only APIs.
+- Combined authentication and role checks to control access.
+- Selected IsCustomer for use in future Cart and Checkout APIs.
+
+## 6. Inventory Management
+
+### Warehouse Management
+
+- Created a Warehouse model to represent physical fulfillment locations.
+- Enforced unique warehouse names.
+- Added is_active to support warehouse deactivation.
+- Selected ForeignKey instead of ManyToManyField because each staff member can belong to only one warehouse at a time.
+- Used PROTECT to prevent deletion of warehouses referenced by users or inventory.
+
+### Warehouse Assignment Rules
+
+- Customers cannot be assigned to warehouses.
+- Packers and riders require warehouse assignments.
+- Warehouse assignment is optional for administrators.
+- Implemented role-based warehouse validation using the model's clean() method.
+- Model validation is enforced through Django Admin forms but is not automatically executed by direct ORM save operations.
+
+### Inventory Modeling
+
+- Created an Inventory model to track stock for each warehouse-product combination.
+- Separated available and reserved stock quantities.
+- Enforced unique warehouse-product combinations using a database-level UniqueConstraint.
+- Used PositiveIntegerField to prevent negative stock quantities.
+- Used PROTECT to preserve referenced warehouse and product records.
+
+### Stock Movement Tracking
+
+- Created a StockMovement model to maintain stock movement history.
+- Defined five movement types: stock_in, reserve, release, dispatch, and return.
+- Recorded movement quantity, reason, responsible user, and creation timestamp.
+- Restricted manual modification and deletion of stock movement records through Django Admin.
+
+### Django Admin
+
+- Customized Warehouse, Inventory, and StockMovement admin interfaces.
+- Added warehouse assignment fields to the User admin interface.
+- Made available and reserved stock quantities read-only in Django Admin.
+- Disabled manual creation, modification, and deletion of stock movement records.
+
+## 7. Testing and Code Quality
+
+- Selected pytest and pytest-django for automated testing.
+- Used Ruff for code linting and formatting.
+- Configured GitHub Actions for continuous integration.
+- Used PostgreSQL in the CI environment.
+- Verified database constraints, authentication, authorization, and model validation through automated tests.
+
+### Current Test Coverage
+
+| Module | Tests |
+| --- | ---: |
+| Authentication | 20 |
+| Catalog | 42 |
+| Permissions | 5 |
+| Inventory and Warehouse Assignment | 19 |
+| **Total** | **86** |
+
+### Latest Verification
+
+- All 86 automated tests passed.
+- Ruff linting and formatting completed successfully.
 - Django system checks reported no issues.
-- No pending model migrations were detected.
-
-### Roadmap Improvements
-
-SKU support, staged data migrations, and customized Django Admin were added as practical improvements beyond the original Day 3 implementation.
+- No pending model migrations detected.
