@@ -44,6 +44,14 @@ Implemented ahead of the original development schedule.
 - Added a composite database index on category and is_active.
 - Introduced is_active to support product deactivation without permanent deletion.
 
+## Day 9 — Customer Permission
+
+- Added IsCustomer permission to restrict customer-only APIs.
+- Used authentication and role checks to control access.
+- Added 5 permission tests covering anonymous users and all four roles.
+- All 67 automated tests passed.
+- IsCustomer will be used in the Cart and Checkout APIs.
+
 ### SKU Implementation
 
 - Added a unique Stock Keeping Unit (SKU) to identify individual products.
