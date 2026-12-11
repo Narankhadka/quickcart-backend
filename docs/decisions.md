@@ -124,6 +124,22 @@ This document records the architectural and technical decisions made during the 
 - Made available and reserved stock quantities read-only in Django Admin.
 - Disabled manual creation, modification, and deletion of stock movement records.
 
+## API Documentation
+
+- Selected drf-spectacular for OpenAPI schema generation.
+- Configured Swagger UI for interactive API documentation.
+- Configured ReDoc for API reference documentation.
+- Used extend_schema decorators to document APIView endpoints.
+- Defined separate response serializers for paginated
+  catalog responses and stock management.
+- Documented search and pagination parameters.
+- Organized endpoints into Authentication, Catalog,
+  and Inventory groups.
+- Integrated JWT authentication into Swagger UI.
+- Validated the OpenAPI schema with zero errors and warnings.
+- Documented 12 API operations.
+- All 109 automated regression tests passed.
+
 ## 7. Testing and Code Quality
 
 - Selected pytest and pytest-django for automated testing.

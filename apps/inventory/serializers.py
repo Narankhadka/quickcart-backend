@@ -9,3 +9,11 @@ class StockInSerializer(serializers.Serializer):
         min_value=1,
         max_value=10000,
     )
+
+
+class StockInResponseSerializer(serializers.Serializer):
+    message = serializers.CharField()
+    warehouse = serializers.IntegerField()
+    product = serializers.IntegerField()
+    available = serializers.IntegerField()
+    reserved = serializers.IntegerField()
