@@ -89,6 +89,19 @@ This document records the architectural and technical decisions made during the 
 - Implemented role-based warehouse validation using the model's clean() method.
 - Model validation is enforced through Django Admin forms but is not automatically executed by direct ORM save operations.
 
+### Stock Management Service
+
+- Introduced a service layer to separate business logic from API views.
+- Implemented add_stock() for warehouse inventory updates.
+- Used transaction.atomic() to ensure atomic database operations.
+- Used select_for_update() to prevent concurrent stock updates from causing lost updates.
+- Automatically recorded stock additions in StockMovement.
+- Implemented input validation using DRF serializers.
+- Restricted stock addition to administrators and assigned packers.
+- Prevented stock addition to inactive warehouses.
+- Added 23 automated tests covering API behavior, authorization,
+  input validation, transaction rollback, and concurrent stock updates.
+
 ### Inventory Modeling
 
 - Created an Inventory model to track stock for each warehouse-product combination.
@@ -126,12 +139,13 @@ This document records the architectural and technical decisions made during the 
 | Authentication | 20 |
 | Catalog | 42 |
 | Permissions | 5 |
-| Inventory and Warehouse Assignment | 19 |
-| **Total** | **86** |
+| Inventory Models | 19 |
+| Stock Management | 23 |
+| **Total** | **109** |
 
 ### Latest Verification
 
-- All 86 automated tests passed.
+- All 109 automated tests passed.
 - Ruff linting and formatting completed successfully.
 - Django system checks reported no issues.
 - No pending model migrations detected.

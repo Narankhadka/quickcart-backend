@@ -18,6 +18,7 @@ class Inventory(models.Model):
         Warehouse,
         on_delete=models.PROTECT,
     )
+    product_id: int
     product = models.ForeignKey(
         "catalog.Product",
         on_delete=models.PROTECT,
