@@ -140,6 +140,20 @@ This document records the architectural and technical decisions made during the 
 - Documented 12 API operations.
 - All 109 automated regression tests passed.
 
+## Demo Data Management
+
+- Introduced a dedicated core application for shared functionality.
+- Implemented a custom seed_demo management command.
+- Added 5 categories, 20 products, 3 warehouses, and 9 demo users.
+- Configured warehouse assignments for packers and riders.
+- Reused the add_stock service to initialize inventory and stock movements.
+- Used atomic transactions to maintain data integrity.
+- Implemented idempotent data initialization.
+- Preserved existing stock quantities and user passwords.
+- Used secure password hashing without hardcoded demo credentials.
+- Restricted command execution to DEBUG mode.
+- Added 7 automated tests for demo data management.
+
 ## 7. Testing and Code Quality
 
 - Selected pytest and pytest-django for automated testing.
@@ -157,7 +171,8 @@ This document records the architectural and technical decisions made during the 
 | Permissions | 5 |
 | Inventory Models | 19 |
 | Stock Management | 23 |
-| **Total** | **109** |
+| Seed Demo Data | 7 |
+| **Total** | **116** |
 
 ### Latest Verification
 
