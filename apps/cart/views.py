@@ -2,6 +2,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsCustomer
 
@@ -10,11 +11,13 @@ from .serializers import (
     CartItemCreateSerializer,
     CartItemResponseSerializer,
     CartItemUpdateSerializer,
+    CartSummarySerializer,
 )
 from .services import (
     CartError,
     CartItemNotFoundError,
     add_item_to_cart,
+    get_cart_summary,
     remove_cart_item,
     update_cart_item,
 )
@@ -104,3 +107,22 @@ class CartViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
             raise ValidationError(str(error)) from error
 
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CartSummaryView(APIView):
+    permission_classes = [IsCustomer]
+
+    @extend_schema(
+        tags=["Cart"],
+        summary="Get cart summary",
+        responses={200: CartSummarySerializer},
+    )
+    def get(self, request):
+        summary = get_cart_summary(customer=request.user)
+
+        serializer = CartSummarySerializer(summary)
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_200_OK,
+        )

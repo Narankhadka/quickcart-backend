@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import transaction
 
 from .models import Cart, CartItem
@@ -94,3 +96,20 @@ def remove_cart_item(*, customer, item_id):
     cart.save(update_fields=["updated_at"])
 
     return item
+
+
+def get_cart_summary(*, customer):
+    if customer.role != "customer":
+        raise CartError("Only customers can use the cart.")
+    items = (
+        CartItem.objects.filter(cart__customer=customer).select_related("product").order_by("id")
+    )
+    return {
+        "total_items": len(items),
+        "total_quantity": sum(item.quantity for item in items),
+        "subtotal": sum(
+            (item.line_total for item in items if item.product.is_active),
+            Decimal("0.00"),
+        ),
+        "items": items,
+    }
