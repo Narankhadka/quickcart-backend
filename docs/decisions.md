@@ -162,6 +162,95 @@ This document records the architectural and technical decisions made during the 
 - Used PostgreSQL in the CI environment.
 - Verified database constraints, authentication, authorization, and model validation through automated tests.
 
+## 8. Order and Checkout Management
+
+### Order Architecture
+
+- Introduced a dedicated orders application.
+- Separated checkout and cancellation business logic into services.
+- Used serializers for request validation and response serialization.
+- Restricted customer order endpoints using IsCustomer.
+- Implemented customer-specific order querysets.
+
+### Automatic Warehouse Selection
+
+- Selected backend-controlled warehouse allocation.
+- Used case-insensitive delivery area matching.
+- Required a single warehouse to fulfill the entire cart.
+- Selected the lowest eligible warehouse ID for deterministic allocation.
+- Deferred GPS-based allocation and split orders to future versions.
+
+### Order Pricing and Historical Data
+
+- Calculated order totals using backend-controlled product prices.
+- Used Decimal for monetary calculations.
+- Stored product names and unit prices as historical snapshots.
+- Matched order item product name capacity to the catalog model.
+- Preserved order items after cancellation.
+
+### Inventory Reservation
+
+- Reserved inventory during checkout.
+- Kept cart operations independent of inventory reservations.
+- Recorded reservation and release operations through StockMovement.
+- Preserved physical stock during reservation and cancellation.
+
+### Idempotency
+
+- Required an Idempotency-Key HTTP header for checkout.
+- Scoped idempotency keys to individual customers.
+- Enforced a database-level unique constraint.
+- Checked existing orders before validating empty carts.
+- Rejected key reuse with different delivery details.
+- Returned HTTP 201 for successful checkout retries.
+
+### Transaction Management
+
+- Used transaction.atomic() for checkout and cancellation.
+- Locked cart rows to coordinate concurrent checkout requests.
+- Locked inventory rows using select_for_update().
+- Acquired inventory locks in deterministic ascending ID order.
+- Revalidated stock after acquiring inventory locks.
+- Rejected checkout when selected inventory became insufficient.
+- Deferred automatic warehouse reselection during stock contention.
+
+### Order Cancellation
+
+- Restricted customer cancellation to confirmed orders.
+- Locked order rows before validating cancellation eligibility.
+- Released reserved inventory within the cancellation transaction.
+- Prevented duplicate stock releases.
+- Recorded cancellation status history.
+- Required future warehouse transitions to follow the same
+  order locking strategy.
+
+### Error Handling
+
+- Introduced OrderError for business rule violations.
+- Introduced OrderNotFoundError for inaccessible orders.
+- Introduced InsufficientReservedStock for stock release failures.
+- Used exception chaining to preserve original error causes.
+- Returned HTTP 404 for missing and inaccessible customer orders.
+
+### Query Optimization
+
+- Used select_related() for warehouse relationships.
+- Used prefetch_related() for nested order items.
+- Used bulk_create() for order item creation.
+- Added a composite index on warehouse and order status.
+
+### Automated Testing
+
+- Added 66 order and checkout test cases.
+- Verified customer-level data isolation.
+- Verified database constraints and input boundaries.
+- Verified transaction rollback after partial operations.
+- Tested concurrent checkout using separate database connections.
+- Tested overselling prevention.
+- Tested concurrent idempotent requests.
+- Tested duplicate cancellation prevention.
+- Verified all 223 project tests locally.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -172,11 +261,15 @@ This document records the architectural and technical decisions made during the 
 | Inventory Models | 19 |
 | Stock Management | 23 |
 | Seed Demo Data | 7 |
-| **Total** | **116** |
+| Cart Management | 41 |
+| Order and Checkout | 66 |
+| **Total** | **223** |
 
 ### Latest Verification
 
-- All 109 automated tests passed.
-- Ruff linting and formatting completed successfully.
+- All 223 automated tests passed locally.
+- Ruff linting and formatting checks passed.
 - Django system checks reported no issues.
 - No pending model migrations detected.
+- OpenAPI schema validation completed without reported errors.
+- Git diff whitespace checks passed.

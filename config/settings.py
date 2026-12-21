@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "apps.inventory",
     "apps.core",
     "apps.cart",
+    "apps.orders",
 ]
 
 MIDDLEWARE = [

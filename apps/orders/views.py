@@ -1,0 +1,116 @@
+from drf_spectacular.utils import (
+    OpenApiParameter,
+    extend_schema,
+    extend_schema_view,
+)
+from rest_framework import mixins, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.permissions import IsCustomer
+
+from .models import Order
+from .serializers import CheckoutSerializer, OrderSerializer
+from .services import (
+    OrderError,
+    OrderNotFoundError,
+    cancel_order,
+    place_order,
+)
+
+
+class CheckoutView(APIView):
+    permission_classes = [IsCustomer]
+
+    @extend_schema(
+        tags=["Orders"],
+        summary="Place an order",
+        request=CheckoutSerializer,
+        parameters=[
+            OpenApiParameter(
+                name="Idempotency-Key",
+                type=str,
+                location=OpenApiParameter.HEADER,
+                required=True,
+                description="Unique key for each checkout request.",
+            ),
+        ],
+        responses={201: OrderSerializer},
+    )
+    def post(self, request):
+        idempotency_key = request.headers.get("Idempotency-Key", "").strip()
+
+        if not idempotency_key:
+            raise ValidationError({"Idempotency-Key": "This header is required."})
+
+        if len(idempotency_key) > 64:
+            raise ValidationError({"Idempotency-Key": "Must not exceed 64 characters."})
+
+        serializer = CheckoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            order = place_order(
+                customer=request.user,
+                address=serializer.validated_data["address"],
+                area=serializer.validated_data["area"],
+                idempotency_key=idempotency_key,
+            )
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(
+            OrderSerializer(order).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+@extend_schema(tags=["Orders"])
+@extend_schema_view(
+    list=extend_schema(summary="List my orders"),
+    retrieve=extend_schema(summary="Get order details"),
+)
+class OrderViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    serializer_class = OrderSerializer
+    permission_classes = [IsCustomer]
+    lookup_value_regex = r"[0-9]+"
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Order.objects.none()
+
+        return (
+            Order.objects.filter(customer=self.request.user)
+            .select_related("warehouse")
+            .prefetch_related("items")
+            .order_by("-id")
+        )
+
+    @extend_schema(
+        summary="Cancel an order",
+        request=None,
+        responses={200: OrderSerializer},
+    )
+    @action(detail=True, methods=["post"])
+    def cancel(self, request, pk=None):
+        try:
+            order = cancel_order(
+                customer=request.user,
+                order_id=pk,
+            )
+        except OrderNotFoundError as error:
+            raise NotFound(str(error)) from error
+
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(
+            OrderSerializer(order).data,
+            status=status.HTTP_200_OK,
+        )

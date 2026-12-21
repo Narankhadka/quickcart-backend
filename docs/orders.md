@@ -1,0 +1,445 @@
+# Order and Checkout Management
+
+## Overview
+
+The Orders module allows authenticated customers to place orders,
+view their order history, retrieve order details, and cancel eligible
+orders.
+
+The checkout process automatically selects a suitable warehouse,
+reserves inventory, calculates order totals, and maintains historical
+product information.
+
+All inventory-sensitive operations use atomic database transactions
+and row-level locking.
+
+## Data Models
+
+### Order
+
+Represents a customer's purchase.
+
+- Belongs to a customer.
+- Assigned to a single warehouse.
+- Supports optional rider assignment.
+- Stores delivery address and area.
+- Stores the backend-calculated order total.
+- Maintains the current order status.
+- Supports customer-specific idempotency keys.
+- Tracks creation and modification timestamps.
+
+### OrderItem
+
+Represents an individual product within an order.
+
+- Belongs to an order.
+- References warehouse-specific inventory.
+- Stores a product name snapshot.
+- Stores a unit price snapshot.
+- Stores the purchased quantity.
+- Calculates the line total dynamically.
+
+Historical order information remains unchanged when catalog
+product names or prices are modified.
+
+### OrderStatusHistory
+
+Maintains an audit history of order status transitions.
+
+- References the associated order.
+- Records the previous status.
+- Records the new status.
+- Identifies the user responsible for the transition.
+- Records the transition timestamp.
+
+## Database Constraints
+
+### Order Constraints
+
+- Unique combination of customer and idempotency key.
+- Order total must be greater than zero.
+- Composite database index on warehouse and status.
+
+### OrderItem Constraints
+
+- Unique combination of order and inventory.
+- Quantity must be greater than zero.
+- Unit price must be greater than zero.
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | /api/v1/orders/checkout/ | Place an order |
+| GET | /api/v1/orders/ | List customer orders |
+| GET | /api/v1/orders/{id}/ | Retrieve order details |
+| POST | /api/v1/orders/{id}/cancel/ | Cancel an order |
+
+All endpoints require authenticated customer access.
+
+## Checkout API
+
+### Request
+
+```http
+POST /api/v1/orders/checkout/
+Authorization: Bearer <access_token>
+Idempotency-Key: checkout-example-001
+Content-Type: application/json
+```
+
+```json
+{
+    "address": "Balkumari Road",
+    "area": "Thimi"
+}
+```
+
+### Request Validation
+
+| Field | Required | Maximum Length |
+|-------|----------|----------------|
+| address | Yes | 200 |
+| area | Yes | 80 |
+| Idempotency-Key | Yes | 64 |
+
+The Idempotency-Key is supplied through an HTTP header.
+
+Missing, blank, and oversized keys are rejected.
+
+### Example Successful Response
+
+HTTP 201 Created
+
+```json
+{
+    "id": 1,
+    "status": "confirmed",
+    "warehouse_name": "Thimi Warehouse",
+    "address": "Balkumari Road",
+    "area": "Thimi",
+    "total": "601.00",
+    "items": [
+        {
+            "id": 1,
+            "product_name": "Basmati Rice",
+            "unit_price": "150.50",
+            "quantity": 2,
+            "line_total": "301.00"
+        },
+        {
+            "id": 2,
+            "product_name": "Fresh Milk",
+            "unit_price": "100.00",
+            "quantity": 3,
+            "line_total": "300.00"
+        }
+    ],
+    "created_at": "2026-01-01T10:00:00+05:45",
+    "updated_at": "2026-01-01T10:00:00+05:45"
+}
+```
+
+## Checkout Workflow
+
+1. Validate the customer role.
+2. Lock the customer's cart row.
+3. Check for an existing order using the idempotency key.
+4. Validate cart contents.
+5. Reject inactive products.
+6. Automatically select an eligible warehouse.
+7. Lock the required inventory rows in ascending ID order.
+8. Revalidate available stock.
+9. Reserve inventory.
+10. Calculate the order total using Decimal.
+11. Create the order.
+12. Create order items using bulk_create().
+13. Store product name and unit price snapshots.
+14. Record the initial order status history.
+15. Remove purchased cart items.
+16. Return the confirmed order.
+
+The cart object remains available for future purchases.
+
+## Automatic Warehouse Selection
+
+The backend automatically selects a warehouse based on the
+customer's delivery area and inventory availability.
+
+### Selection Rules
+
+- The warehouse must be active.
+- The warehouse area must match the requested area.
+- Area matching is case-insensitive.
+- A single warehouse must fulfill the entire order.
+- Every product must have sufficient available stock.
+- The lowest eligible warehouse ID is selected.
+- Checkout is rejected when no eligible warehouse exists.
+
+If inventory becomes insufficient after warehouse selection,
+checkout is rejected during stock revalidation.
+
+V1 does not automatically retry another warehouse during
+inventory contention.
+
+## Inventory Reservation
+
+Adding products to a cart does not reserve inventory.
+
+Inventory is reserved during successful checkout.
+
+### Example
+
+| Operation | Available | Reserved | Physical Stock |
+|-----------|-----------|----------|----------------|
+| Initial stock | 20 | 0 | 20 |
+| Checkout of 6 units | 14 | 6 | 20 |
+| Cancellation | 20 | 0 | 20 |
+
+Physical stock is calculated using:
+
+```text
+Physical Stock = Available + Reserved
+```
+
+Each successful reservation creates a RESERVED stock movement.
+
+Each successful stock release creates a RELEASED stock movement.
+
+## Price Calculation
+
+Product prices are retrieved from the database during checkout.
+
+```text
+Line Total = Unit Price × Quantity
+
+Order Total = Sum of all Line Totals
+```
+
+Python Decimal is used for monetary calculations.
+
+Customer-supplied prices, totals, warehouse assignments, and
+order statuses do not determine the resulting order.
+
+## Idempotency
+
+The checkout endpoint supports idempotent requests to prevent
+duplicate orders caused by network retries or repeated submissions.
+
+### Rules
+
+- Each intended purchase requires a new idempotency key.
+- Keys are scoped to individual customers.
+- Leading and trailing whitespace is removed from keys.
+- Matching retries return the existing order.
+- Matching retries return HTTP 201.
+- Reusing a key with a different address or area returns HTTP 400.
+- Different customers may use the same key.
+- Retrying a successful checkout does not reserve stock again.
+- Retrying a checkout does not remove newly added cart items.
+- Retrying a cancelled order returns its current cancelled state.
+
+A database-level unique constraint provides additional protection
+against duplicate customer and idempotency key combinations.
+
+## Order Statuses
+
+| Status | Description |
+|--------|-------------|
+| confirmed | Order placed and inventory reserved |
+| preparing | Warehouse preparation in progress |
+| ready | Order ready for dispatch |
+| out_for_delivery | Order dispatched for delivery |
+| delivered | Order successfully delivered |
+| cancelled | Order cancelled |
+| delivery_failed | Delivery attempt failed |
+| returned | Order returned |
+
+V1 currently implements order confirmation and customer cancellation.
+
+The remaining operational transitions are planned for future
+development.
+
+## Order Cancellation
+
+### Request
+
+```http
+POST /api/v1/orders/{id}/cancel/
+Authorization: Bearer <access_token>
+```
+
+No request body is required.
+
+Successful cancellation returns HTTP 200 with the updated order.
+
+### Cancellation Policy
+
+Customers may cancel an order only while its status is confirmed.
+
+| Current Status | Customer Cancellation |
+|----------------|-----------------------|
+| confirmed | Allowed |
+| preparing | Rejected |
+| ready | Rejected |
+| out_for_delivery | Rejected |
+| delivered | Rejected |
+| cancelled | Rejected |
+| delivery_failed | Rejected |
+| returned | Rejected |
+
+### Cancellation Workflow
+
+1. Validate the customer role.
+2. Lock the customer's order row.
+3. Validate order ownership.
+4. Verify that the order is confirmed.
+5. Retrieve order items in ascending inventory ID order.
+6. Lock and release reserved inventory.
+7. Create RELEASED stock movements.
+8. Update the order status to cancelled.
+9. Record the order status transition.
+10. Return the updated order.
+
+Duplicate cancellations are rejected.
+
+Cancelled order items remain available for historical reference.
+
+Released products are not automatically restored to the cart.
+
+## Transactions and Concurrency
+
+Checkout and cancellation use transaction.atomic() to maintain
+database consistency.
+
+The system uses select_for_update() to lock rows during
+concurrency-sensitive operations.
+
+### Checkout Protection
+
+- Cart locking coordinates simultaneous checkout requests.
+- Inventory locking protects stock availability.
+- Stock is revalidated after inventory locks are acquired.
+- Deterministic lock ordering reduces deadlock risk.
+- Idempotency prevents duplicate checkout processing.
+
+### Cancellation Protection
+
+- Order locking prevents simultaneous successful cancellations.
+- Inventory rows are locked during stock release.
+- Reserved stock is validated before release.
+- Failed cancellation operations roll back all related changes.
+
+Future warehouse status transitions must acquire the same order
+row lock before validating and updating order status.
+
+## Transaction Rollback
+
+If an operation fails during checkout, the transaction rolls back
+changes to inventory, stock movements, orders, order items,
+status history, and cart contents.
+
+If an operation fails during cancellation, previously released
+stock and order status changes are rolled back.
+
+## Authentication and Authorization
+
+- JWT authentication is required.
+- Only customers may access customer order endpoints.
+- Customers can retrieve only their own orders.
+- Customers can cancel only their own eligible orders.
+- Accessing another customer's order returns HTTP 404.
+- Internal inventory identifiers are excluded from responses.
+- Idempotency keys are excluded from responses.
+
+## HTTP Response Codes
+
+| Status Code | Meaning |
+|-------------|---------|
+| 200 | Successful retrieval or cancellation |
+| 201 | Successful checkout or matching retry |
+| 400 | Invalid request or business rule violation |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Order unavailable to the requesting customer |
+| 405 | Unsupported HTTP method |
+
+## Query Optimization
+
+- select_related() retrieves related warehouse information.
+- prefetch_related() retrieves order items for order listings.
+- bulk_create() inserts order items efficiently.
+- A composite warehouse and status index supports future
+  warehouse order queries.
+
+## Service Layer
+
+### Order Services
+
+Located in `apps/orders/services.py`.
+
+| Function | Responsibility |
+|----------|----------------|
+| select_warehouse() | Select an eligible warehouse |
+| place_order() | Process checkout and create an order |
+| cancel_order() | Cancel an eligible customer order |
+
+### Inventory Services
+
+Located in `apps/inventory/services.py`.
+
+| Function | Responsibility |
+|----------|----------------|
+| add_stock() | Increase available inventory |
+| reserve_stock() | Move available stock into reserved stock |
+| release_stock() | Restore reserved stock to available stock |
+
+## Automated Testing
+
+Order tests are located in `tests/test_orders.py`.
+
+The module contains 66 automated test cases covering:
+
+- Successful checkout.
+- Price calculations and historical snapshots.
+- Automatic warehouse selection.
+- Inventory reservation and release.
+- Stock movement records.
+- Cart clearing and preservation.
+- Idempotency and duplicate request prevention.
+- Authentication and authorization.
+- Customer data isolation.
+- Request validation and boundary conditions.
+- Order cancellation.
+- Database constraints.
+- Transaction rollback.
+- Concurrent checkout.
+- Overselling prevention.
+- Concurrent cancellation.
+
+Run order tests:
+
+```bash
+pytest tests/test_orders.py -v
+```
+
+Run the complete test suite:
+
+```bash
+pytest -q
+```
+
+PostgreSQL is used to verify transaction and row-level
+locking behavior.
+
+## Future Improvements
+
+- Warehouse order management.
+- Order preparation and packing.
+- Rider assignment.
+- Dispatch inventory management.
+- Delivery tracking.
+- Failed delivery handling.
+- Returned inventory management.
+- GPS-based warehouse selection.
+- Split-order fulfillment.
