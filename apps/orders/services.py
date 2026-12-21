@@ -1,0 +1,181 @@
+from decimal import Decimal
+
+from django.db import transaction
+
+from apps.cart.models import Cart
+from apps.inventory.models import Inventory, Warehouse
+from apps.inventory.services import InsufficientReservedStock, release_stock, reserve_stock
+
+from .models import Order, OrderItem, OrderStatusHistory
+
+
+class OrderError(Exception):
+    pass
+
+
+class OrderNotFoundError(OrderError):
+    pass
+
+
+def select_warehouse(*, area, cart_items):
+    required_quantities = {item.product_id: item.quantity for item in cart_items}
+
+    if not required_quantities:
+        raise OrderError("Cart is empty.")
+
+    warehouses = Warehouse.objects.filter(
+        area__iexact=area.strip(),
+        is_active=True,
+    ).order_by("id")
+
+    for warehouse in warehouses:
+        available_stock = dict(
+            Inventory.objects.filter(
+                warehouse=warehouse,
+                product_id__in=required_quantities.keys(),
+            ).values_list("product_id", "available")
+        )
+
+        if all(
+            available_stock.get(product_id, 0) >= quantity
+            for product_id, quantity in required_quantities.items()
+        ):
+            return warehouse
+
+    raise OrderError("No suitable warehouse found for your order.")
+
+
+@transaction.atomic
+def place_order(
+    *,
+    customer,
+    address,
+    area,
+    idempotency_key,
+):
+    if customer.role != "customer":
+        raise OrderError("Only customers can place orders.")
+
+    cart = Cart.objects.select_for_update().filter(customer=customer).first()
+    existing_order = Order.objects.filter(
+        customer=customer,
+        idempotency_key=idempotency_key,
+    ).first()
+
+    if existing_order is not None:
+        if existing_order.address != address or existing_order.area != area:
+            raise OrderError("Idempotency key already used with different details.")
+
+        return existing_order
+
+    if cart is None:
+        raise OrderError("Cart is empty.")
+
+    cart_items = list(cart.items.select_related("product").all())
+    if not cart_items:
+        raise OrderError("Cart is empty.")
+
+    for item in cart_items:
+        if not item.product.is_active:
+            raise OrderError(f"Product '{item.product.name}' is no longer available.")
+    warehouse = select_warehouse(area=area, cart_items=cart_items)
+
+    inventories = list(
+        Inventory.objects.select_for_update()
+        .filter(
+            warehouse=warehouse,
+            product_id__in=[item.product_id for item in cart_items],
+        )
+        .order_by("id")
+    )
+
+    inventory_map = {inventory.product_id: inventory for inventory in inventories}
+
+    for item in cart_items:
+        inventory = inventory_map.get(item.product_id)
+
+        if inventory is None:
+            raise OrderError(f"Inventory not found for {item.product.name}")
+
+        if inventory.available < item.quantity:
+            raise OrderError(f"Insufficient stock for {item.product.name}")
+    for item in cart_items:
+        reserve_stock(
+            inventory=inventory_map[item.product_id],
+            quantity=item.quantity,
+            user=customer,
+        )
+    total = sum(
+        (item.product.price * item.quantity for item in cart_items),
+        Decimal("0.00"),
+    )
+
+    order = Order.objects.create(
+        customer=customer,
+        warehouse=warehouse,
+        address=address,
+        area=area,
+        total=total,
+        status=Order.Status.CONFIRMED,
+        idempotency_key=idempotency_key,
+    )
+
+    OrderItem.objects.bulk_create(
+        [
+            OrderItem(
+                order=order,
+                inventory=inventory_map[item.product_id],
+                product_name=item.product.name,
+                unit_price=item.product.price,
+                quantity=item.quantity,
+            )
+            for item in cart_items
+        ]
+    )
+
+    OrderStatusHistory.objects.create(
+        order=order,
+        from_status="",
+        to_status=Order.Status.CONFIRMED,
+        changed_by=customer,
+    )
+    cart.items.all().delete()
+
+    return order
+
+
+@transaction.atomic
+def cancel_order(*, customer, order_id):
+    if customer.role != "customer":
+        raise OrderError("Only customers can cancel orders.")
+
+    order = Order.objects.select_for_update().filter(id=order_id, customer=customer).first()
+    if order is None:
+        raise OrderNotFoundError("Order not found.")
+    if order.status != Order.Status.CONFIRMED:
+        raise OrderError("Only confirmed orders can be canceled.")
+
+    order_items = list(order.items.select_related("inventory").order_by("inventory_id"))
+
+    try:
+        for item in order_items:
+            release_stock(
+                inventory=item.inventory,
+                quantity=item.quantity,
+                user=customer,
+            )
+    except InsufficientReservedStock as error:
+        raise OrderError("Insufficient reserved stock to cancel this order.") from error
+
+    previous_status = order.status
+
+    order.status = Order.Status.CANCELLED
+    order.save(update_fields=["status", "updated_at"])
+
+    OrderStatusHistory.objects.create(
+        order=order,
+        from_status=previous_status,
+        to_status=Order.Status.CANCELLED,
+        changed_by=customer,
+    )
+    return order
