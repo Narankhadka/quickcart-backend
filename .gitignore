@@ -4,3 +4,4 @@ __pycache__/
 staticfiles/
 .coverage
 .pytest_cache/
+.vscode/
