@@ -14,13 +14,15 @@ from .serializers import (
     ProductListResponseSerializer,
     ProductSerializer,
 )
+CATALOG_TAG = ["Catalog"]
+PRODUCTS_TAG = ["Products"]
 
 
 class CategoryListCreateApiView(APIView):
     permission_classes = [IsAdminRoleOrReadOnly]
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[CATALOG_TAG],
         summary="List categories",
         operation_id="category_list",
         parameters=[
@@ -38,7 +40,7 @@ class CategoryListCreateApiView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[CATALOG_TAG],
         summary="Create a category",
         request=CategorySerializer,
         responses={201: CategorySerializer},
@@ -55,7 +57,7 @@ class CategoryDetailApiView(APIView):
     permission_classes = [IsAdminRoleOrReadOnly]
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[CATALOG_TAG],
         summary="Retrieve a category",
         operation_id="category_detail",
         responses={200: CategorySerializer},
@@ -66,7 +68,7 @@ class CategoryDetailApiView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[CATALOG_TAG],
         summary="Update a category",
         request=CategorySerializer,
         responses={200: CategorySerializer},
@@ -84,7 +86,7 @@ class ProductListCreateApiView(APIView):
     permission_classes = [IsAdminRoleOrReadOnly]
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[PRODUCTS_TAG],
         summary="List products",
         operation_id="product_list",
         parameters=[
@@ -110,7 +112,7 @@ class ProductListCreateApiView(APIView):
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[PRODUCTS_TAG],
         summary="Create a product",
         request=ProductSerializer,
         responses={201: ProductSerializer},
@@ -127,7 +129,7 @@ class ProductDetailApiView(APIView):
     permission_classes = [IsAdminRoleOrReadOnly]
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[PRODUCTS_TAG],
         summary="Retrieve a product",
         operation_id="product_detail",
         responses={200: ProductSerializer},
@@ -143,7 +145,7 @@ class ProductDetailApiView(APIView):
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @extend_schema(
-        tags=["Catalog"],
+        tags=[PRODUCTS_TAG],
         summary="Update a product",
         request=ProductSerializer,
         responses={200: ProductSerializer},
