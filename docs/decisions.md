@@ -251,6 +251,19 @@ This document records the architectural and technical decisions made during the 
 - Tested duplicate cancellation prevention.
 - Verified all 223 project tests locally.
 
+## 9. Warehouse Order Management
+
+- Introduced IsWarehousePacker permission.
+- Restricted order access to assigned active warehouses.
+- Implemented warehouse-specific order serializers.
+- Excluded customer addresses and pricing from packer responses.
+- Implemented confirmed-to-preparing and preparing-to-ready transitions.
+- Centralized order locking and status history creation in reusable helpers.
+- Used atomic transactions and row-level locking.
+- Prevented concurrent cancellation and preparation from both succeeding.
+- Preserved reserved inventory during preparation and packing.
+- Added 19 automated warehouse order tests.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -263,7 +276,8 @@ This document records the architectural and technical decisions made during the 
 | Seed Demo Data | 7 |
 | Cart Management | 41 |
 | Order and Checkout | 66 |
-| **Total** | **223** |
+| Warehouse Order Management | 19 |
+| **Total** | **242** |
 
 ### Latest Verification
 

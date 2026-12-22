@@ -1,7 +1,7 @@
 from django.urls import path
 from rest_framework.routers import SimpleRouter
 
-from .views import CheckoutView, OrderViewSet
+from .views import CheckoutView, OrderViewSet, WarehouseOrderViewSet
 
 router = SimpleRouter()
 
@@ -9,6 +9,11 @@ router.register(
     "orders",
     OrderViewSet,
     basename="orders",
+)
+router.register(
+    "warehouse/orders",
+    WarehouseOrderViewSet,
+    basename="warehouse-orders",
 )
 
 urlpatterns = [

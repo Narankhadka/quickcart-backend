@@ -9,15 +9,21 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsCustomer
+from apps.accounts.permissions import IsCustomer, IsWarehousePacker
 
 from .models import Order
-from .serializers import CheckoutSerializer, OrderSerializer
+from .serializers import (
+    CheckoutSerializer,
+    OrderSerializer,
+    WarehouseOrderSerializer,
+)
 from .services import (
     OrderError,
     OrderNotFoundError,
     cancel_order,
+    mark_order_as_ready,
     place_order,
+    start_preparing_order,
 )
 
 
@@ -114,3 +120,68 @@ class OrderViewSet(
             OrderSerializer(order).data,
             status=status.HTTP_200_OK,
         )
+
+
+@extend_schema(tags=["Warehouse Orders"])
+@extend_schema_view(
+    list=extend_schema(summary="List assigned warehouse orders"),
+    retrieve=extend_schema(summary="Get warehouse order details"),
+)
+class WarehouseOrderViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    permission_classes = [IsWarehousePacker]
+    serializer_class = WarehouseOrderSerializer
+    lookup_value_regex = r"[0-9]+"
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Order.objects.none()
+
+        return (
+            Order.objects.filter(
+                warehouse_id=self.request.user.warehouse_id,
+            )
+            .prefetch_related("items")
+            .order_by("-id")
+        )
+
+    @extend_schema(
+        summary="Start preparing an order",
+        request=None,
+        responses={200: WarehouseOrderSerializer},
+    )
+    @action(detail=True, methods=["post"])
+    def prepare(self, request, pk=None):
+        try:
+            order = start_preparing_order(
+                packer=request.user,
+                order_id=pk,
+            )
+        except OrderNotFoundError as error:
+            raise NotFound(str(error)) from error
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(WarehouseOrderSerializer(order).data)
+
+    @extend_schema(
+        summary="Mark an order as ready",
+        request=None,
+        responses={200: WarehouseOrderSerializer},
+    )
+    @action(detail=True, methods=["post"])
+    def ready(self, request, pk=None):
+        try:
+            order = mark_order_as_ready(
+                packer=request.user,
+                order_id=pk,
+            )
+        except OrderNotFoundError as error:
+            raise NotFound(str(error)) from error
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(WarehouseOrderSerializer(order).data)

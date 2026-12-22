@@ -491,6 +491,89 @@ paths:
               schema:
                 $ref: '#/components/schemas/Product'
           description: ''
+  /api/v1/warehouse/orders/:
+    get:
+      operationId: v1_warehouse_orders_list
+      summary: List assigned warehouse orders
+      tags:
+      - Warehouse Orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WarehouseOrder'
+          description: ''
+  /api/v1/warehouse/orders/{id}/:
+    get:
+      operationId: v1_warehouse_orders_retrieve
+      summary: Get warehouse order details
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - Warehouse Orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseOrder'
+          description: ''
+  /api/v1/warehouse/orders/{id}/prepare/:
+    post:
+      operationId: v1_warehouse_orders_prepare_create
+      summary: Start preparing an order
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - Warehouse Orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseOrder'
+          description: ''
+  /api/v1/warehouse/orders/{id}/ready/:
+    post:
+      operationId: v1_warehouse_orders_ready_create
+      summary: Mark an order as ready
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - Warehouse Orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseOrder'
+          description: ''
   /api/v1/warehouses/{warehouse_id}/stock/:
     post:
       operationId: v1_warehouses_stock_create
@@ -910,6 +993,51 @@ components:
       required:
       - access
       - refresh
+    WarehouseOrder:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WarehouseOrderItem'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - items
+      - status
+      - updated_at
+    WarehouseOrderItem:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        product_name:
+          type: string
+          readOnly: true
+        quantity:
+          type: integer
+          readOnly: true
+      required:
+      - id
+      - product_name
+      - quantity
   securitySchemes:
     jwtAuth:
       type: http

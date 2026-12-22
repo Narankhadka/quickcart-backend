@@ -179,3 +179,66 @@ def cancel_order(*, customer, order_id):
         changed_by=customer,
     )
     return order
+
+
+def _get_locked_warehouse_order(*, packer, order_id):
+    if packer.role != "packer":
+        raise OrderError("Only packers can manage orders.")
+
+    if packer.warehouse_id is None or not packer.warehouse.is_active:
+        raise OrderError("An active warehouse assignment is required")
+
+    order = (
+        Order.objects.select_for_update()
+        .filter(
+            id=order_id,
+            warehouse_id=packer.warehouse_id,
+        )
+        .first()
+    )
+    if order is None:
+        raise OrderNotFoundError("Order not found.")
+    return order
+
+
+def _change_order_status(*, order, new_status, user):
+    previous_status = order.status
+    order.status = new_status
+    order.save(update_fields=["status", "updated_at"])
+
+    OrderStatusHistory.objects.create(
+        order=order,
+        from_status=previous_status,
+        to_status=new_status,
+        changed_by=user,
+    )
+    return order
+
+
+@transaction.atomic
+def start_preparing_order(*, packer, order_id):
+
+    order = _get_locked_warehouse_order(packer=packer, order_id=order_id)
+
+    if order.status != Order.Status.CONFIRMED:
+        raise OrderError("Only confirmed orders can be prepared.")
+
+    return _change_order_status(
+        order=order,
+        new_status=Order.Status.PREPARING,
+        user=packer,
+    )
+
+
+@transaction.atomic
+def mark_order_as_ready(*, packer, order_id):
+    order = _get_locked_warehouse_order(packer=packer, order_id=order_id)
+
+    if order.status != Order.Status.PREPARING:
+        raise OrderError("Only preparing orders can be marked as ready.")
+
+    return _change_order_status(
+        order=order,
+        new_status=Order.Status.READY,
+        user=packer,
+    )
