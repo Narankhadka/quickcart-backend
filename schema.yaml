@@ -403,7 +403,7 @@ paths:
         schema:
           type: string
       tags:
-      - Catalog
+      - Products
       security:
       - jwtAuth: []
       responses:
@@ -417,7 +417,7 @@ paths:
       operationId: v1_products_create
       summary: Create a product
       tags:
-      - Catalog
+      - Products
       requestBody:
         content:
           application/json:
@@ -450,7 +450,7 @@ paths:
           type: integer
         required: true
       tags:
-      - Catalog
+      - Products
       security:
       - jwtAuth: []
       responses:
@@ -470,7 +470,7 @@ paths:
           type: integer
         required: true
       tags:
-      - Catalog
+      - Products
       requestBody:
         content:
           application/json:
