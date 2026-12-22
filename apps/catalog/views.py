@@ -14,8 +14,9 @@ from .serializers import (
     ProductListResponseSerializer,
     ProductSerializer,
 )
-CATALOG_TAG = ["Catalog"]
-PRODUCTS_TAG = ["Products"]
+
+CATALOG_TAG = "Catalog"
+PRODUCTS_TAG = "Products"
 
 
 class CategoryListCreateApiView(APIView):
