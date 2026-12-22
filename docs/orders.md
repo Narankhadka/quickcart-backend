@@ -432,6 +432,49 @@ pytest -q
 PostgreSQL is used to verify transaction and row-level
 locking behavior.
 
+## Warehouse Order Management
+
+Assigned warehouse packers can retrieve and process orders
+belonging to their active warehouse.
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | /api/v1/warehouse/orders/ | List warehouse orders |
+| GET | /api/v1/warehouse/orders/{id}/ | Retrieve order |
+| POST | /api/v1/warehouse/orders/{id}/prepare/ | Start preparation |
+| POST | /api/v1/warehouse/orders/{id}/ready/ | Complete packing |
+
+### Status Transitions
+
+| Current Status | Next Status | Actor |
+|----------------|-------------|-------|
+| Confirmed | Preparing | Packer |
+| Preparing | Ready | Packer |
+
+### Business Rules
+
+- Only assigned packers of active warehouses can access orders.
+- Packers cannot access orders from other warehouses.
+- Invalid and duplicate status transitions are rejected.
+- Customer cancellation is rejected after preparation begins.
+- Inventory remains reserved during preparation and packing.
+- Every successful transition records status history.
+- Customer addresses and pricing details are excluded from packer responses.
+
+### Concurrency and Transaction Safety
+
+- Order rows are locked using select_for_update().
+- Status transitions execute within atomic transactions.
+- Failed history creation rolls back status changes.
+- Concurrent cancellation and preparation cannot both succeed.
+
+### Automated Testing
+
+Added 19 automated tests covering permissions, warehouse
+isolation, status transitions, inventory preservation,
+transaction rollback and concurrent order processing.
 ## Future Improvements
 
 - Warehouse order management.

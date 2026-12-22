@@ -49,3 +49,30 @@ class OrderSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
         read_only_fields = fields
+
+
+class WarehouseOrderItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = OrderItem
+        fields = [
+            "id",
+            "product_name",
+            "quantity",
+        ]
+        read_only_fields = fields
+
+
+class WarehouseOrderSerializer(serializers.ModelSerializer):
+    items = WarehouseOrderItemSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Order
+        fields = [
+            "id",
+            "status",
+            "items",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = fields
