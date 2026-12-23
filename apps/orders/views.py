@@ -13,6 +13,7 @@ from apps.accounts.permissions import IsCustomer, IsWarehousePacker
 
 from .models import Order
 from .serializers import (
+    AssignRiderSerializer,
     CheckoutSerializer,
     OrderSerializer,
     WarehouseOrderSerializer,
@@ -20,6 +21,7 @@ from .serializers import (
 from .services import (
     OrderError,
     OrderNotFoundError,
+    assign_rider,
     cancel_order,
     mark_order_as_ready,
     place_order,
@@ -178,6 +180,29 @@ class WarehouseOrderViewSet(
             order = mark_order_as_ready(
                 packer=request.user,
                 order_id=pk,
+            )
+        except OrderNotFoundError as error:
+            raise NotFound(str(error)) from error
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(WarehouseOrderSerializer(order).data)
+
+    @extend_schema(
+        summary="Assign a rider to a ready order.",
+        request=AssignRiderSerializer,
+        responses={200: WarehouseOrderSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="assign-rider")
+    def assign_rider(self, request, pk=None):
+        serializer = AssignRiderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            order = assign_rider(
+                packer=request.user,
+                order_id=pk,
+                rider_id=serializer.validated_data["rider_id"],
             )
         except OrderNotFoundError as error:
             raise NotFound(str(error)) from error

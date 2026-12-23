@@ -64,15 +64,21 @@ class WarehouseOrderItemSerializer(serializers.ModelSerializer):
 
 class WarehouseOrderSerializer(serializers.ModelSerializer):
     items = WarehouseOrderItemSerializer(many=True, read_only=True)
+    rider_id = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
         model = Order
         fields = [
             "id",
             "status",
+            "rider_id",
             "items",
             "created_at",
             "updated_at",
         ]
 
         read_only_fields = fields
+
+
+class AssignRiderSerializer(serializers.Serializer):
+    rider_id = serializers.IntegerField(min_value=1)

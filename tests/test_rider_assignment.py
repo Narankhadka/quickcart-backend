@@ -1,0 +1,457 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+
+import pytest
+from django.db import connections
+from django.urls import reverse
+from rest_framework.test import APIClient
+
+from apps.accounts.models import User
+from apps.cart.services import add_item_to_cart
+from apps.catalog.models import Category, Product
+from apps.inventory.models import Inventory, StockMovement, Warehouse
+from apps.orders.models import Order
+from apps.orders.services import (
+    assign_rider,
+    mark_order_as_ready,
+    place_order,
+    start_preparing_order,
+)
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def warehouse():
+    return Warehouse.objects.create(name="East", area="Thimi")
+
+
+@pytest.fixture
+def packer(warehouse):
+    return User.objects.create_user(
+        "p@example.com",
+        role="packer",
+        warehouse=warehouse,
+    )
+
+
+@pytest.fixture
+def rider(warehouse):
+    return User.objects.create_user(
+        "r@example.com",
+        role="rider",
+        warehouse=warehouse,
+    )
+
+
+@pytest.fixture
+def api(client, packer):
+    client.force_authenticate(user=packer)
+    return client
+
+
+@pytest.fixture
+def make_ready(customer, warehouse, packer):
+    rice = Product.objects.create(
+        category=Category.objects.create(name="Food"),
+        name="Rice",
+        sku="R1",
+        price=100,
+    )
+
+    Inventory.objects.create(
+        warehouse=warehouse,
+        product=rice,
+        available=10,
+    )
+
+    def create(key):
+        add_item_to_cart(
+            customer=customer,
+            product=rice,
+            quantity=3,
+        )
+
+        order = place_order(
+            customer=customer,
+            address="Road",
+            area="Thimi",
+            idempotency_key=key,
+        )
+
+        start_preparing_order(
+            packer=packer,
+            order_id=order.pk,
+        )
+
+        return mark_order_as_ready(
+            packer=packer,
+            order_id=order.pk,
+        )
+
+    return create
+
+
+@pytest.fixture
+def order(make_ready):
+    return make_ready("first")
+
+
+def url(order):
+    return reverse(
+        "warehouse-orders-assign-rider",
+        args=[order.pk],
+    )
+
+
+def test_assign(api, order, rider):
+    response = api.post(
+        url(order),
+        {"rider_id": rider.pk},
+        format="json",
+    )
+
+    assert response.status_code == 200
+
+    order.refresh_from_db()
+
+    assert response.data["rider_id"] == order.rider_id == rider.pk
+    assert response.data["status"] == order.status == "ready"
+
+    assert order.history.count() == 3
+
+    row = Inventory.objects.get()
+
+    assert (row.available, row.reserved) == (7, 3)
+
+    assert list(StockMovement.objects.values_list("type", "quantity")) == [("reserved", 3)]
+
+    assert api.get(reverse("warehouse-orders-list")).json() == [response.json()]
+
+    assert api.get(reverse("warehouse-orders-detail", args=[order.pk])).json() == response.json()
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, 0, -1, "abc", True, 1.5, ""],
+)
+def test_invalid_input(api, order, value):
+    response = api.post(
+        url(order),
+        {"rider_id": value},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "rider_id" in response.data
+
+    order.refresh_from_db()
+
+    assert order.rider_id is None
+
+
+def test_missing_id(api, order):
+    response = api.post(
+        url(order),
+        {},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "rider_id" in response.data
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["missing", "inactive", "packer", "other_warehouse"],
+)
+def test_invalid_rider(api, order, rider, case):
+    if case == "missing":
+        rider.delete()
+
+    elif case == "inactive":
+        rider.is_active = False
+        rider.save()
+
+    elif case == "packer":
+        rider.role = "packer"
+        rider.save()
+
+    else:
+        rider.warehouse = Warehouse.objects.create(
+            name="West",
+            area="Thimi",
+        )
+        rider.save()
+
+    response = api.post(
+        url(order),
+        {"rider_id": rider.pk or 999999},
+    )
+
+    assert response.status_code == 400
+
+    assert response.json() == ["Invalid or unavailable rider."]
+
+    order.refresh_from_db()
+
+    assert order.rider_id is None
+
+
+@pytest.mark.parametrize(
+    "role",
+    [
+        None,
+        "customer",
+        "rider",
+        "admin",
+        "unassigned",
+        "inactive_wh",
+    ],
+)
+def test_permission(client, order, packer, rider, role):
+    if role == "unassigned":
+        packer.warehouse = None
+
+    elif role == "inactive_wh":
+        packer.warehouse.is_active = False
+        packer.warehouse.save()
+
+    elif role:
+        packer.role = role
+
+    if role:
+        client.force_authenticate(user=packer)
+
+    response = client.post(
+        url(order),
+        {"rider_id": rider.pk},
+    )
+
+    assert response.status_code == (403 if role else 401)
+
+    order.refresh_from_db()
+
+    assert order.rider_id is None
+
+
+def test_foreign_order(api, order, packer, rider):
+    packer.warehouse = Warehouse.objects.create(
+        name="West",
+        area="Thimi",
+    )
+    packer.save()
+
+    response = api.post(
+        url(order),
+        {"rider_id": rider.pk},
+    )
+
+    assert response.status_code == 404
+
+    order.refresh_from_db()
+
+    assert order.rider_id is None
+
+
+def test_missing_order(api, rider):
+    route = reverse(
+        "warehouse-orders-assign-rider",
+        args=[999999],
+    )
+
+    response = api.post(
+        route,
+        {"rider_id": rider.pk},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "status",
+    [s for s in Order.Status.values if s != "ready"],
+)
+def test_not_ready(api, order, rider, status):
+    Order.objects.filter(pk=order.pk).update(
+        status=status,
+    )
+
+    response = api.post(
+        url(order),
+        {"rider_id": rider.pk},
+    )
+
+    assert response.status_code == 400
+
+    order.refresh_from_db()
+
+    assert order.rider_id is None
+    assert order.status == status
+
+
+def test_cannot_reassign(api, order, rider, warehouse):
+    other = User.objects.create_user(
+        "r2@example.com",
+        role="rider",
+        warehouse=warehouse,
+    )
+
+    response = api.post(
+        url(order),
+        {"rider_id": rider.pk},
+    )
+
+    assert response.status_code == 200
+
+    for candidate in (rider, other):
+        response = api.post(
+            url(order),
+            {"rider_id": candidate.pk},
+        )
+
+        assert response.status_code == 400
+
+        assert response.json() == ["Order already has a rider."]
+
+    order.refresh_from_db()
+
+    assert order.rider_id == rider.pk
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["ready", "out_for_delivery", "delivered"],
+)
+def test_availability(api, order, rider, make_ready, status):
+    first = make_ready("other")
+
+    Order.objects.filter(pk=first.pk).update(
+        rider=rider,
+        status=status,
+    )
+
+    response = api.post(
+        url(order),
+        {"rider_id": rider.pk},
+    )
+
+    order.refresh_from_db()
+
+    if status == "delivered":
+        assert response.status_code == 200
+        assert order.rider_id == rider.pk
+
+    else:
+        assert response.status_code == 400
+
+        assert response.json() == ["Rider is already busy."]
+
+        assert order.rider_id is None
+
+
+def test_rollback(order, packer, rider, monkeypatch):
+    before = order.updated_at
+
+    save = Order.save
+
+    def fail_after_save(self, *args, **kwargs):
+        save(self, *args, **kwargs)
+
+        assert Order.objects.get(pk=self.pk).rider_id == rider.pk
+
+        raise RuntimeError("after save")
+
+    monkeypatch.setattr(
+        Order,
+        "save",
+        fail_after_save,
+    )
+
+    with pytest.raises(RuntimeError, match="after save"):
+        assign_rider(
+            packer=packer,
+            order_id=order.pk,
+            rider_id=rider.pk,
+        )
+
+    order.refresh_from_db()
+
+    assert order.rider_id is None
+    assert order.updated_at == before
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("same_order", [True, False])
+def test_concurrent_assignment(
+    order,
+    make_ready,
+    warehouse,
+    packer,
+    rider,
+    same_order,
+):
+    second = User.objects.create_user(
+        "p2@example.com",
+        role="packer",
+        warehouse=warehouse,
+    )
+
+    if same_order:
+        other = User.objects.create_user(
+            "r2@example.com",
+            role="rider",
+            warehouse=warehouse,
+        )
+        target = order
+
+    else:
+        other = rider
+        target = make_ready("second")
+
+    start = Barrier(2)
+
+    def send(actor, destination, candidate):
+        try:
+            client = APIClient()
+
+            client.force_authenticate(user=User.objects.get(pk=actor.pk))
+
+            start.wait(timeout=10)
+
+            return client.post(
+                url(destination),
+                {"rider_id": candidate.pk},
+            )
+
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(
+            send,
+            packer,
+            order,
+            rider,
+        )
+
+        b = pool.submit(
+            send,
+            second,
+            target,
+            other,
+        )
+
+        results = [a.result(), b.result()]
+
+    assert sorted(r.status_code for r in results) == [200, 400]
+
+    winner = next(r.json() for r in results if r.status_code == 200)
+
+    error = next(r.json() for r in results if r.status_code == 400)
+
+    assert error == (["Order already has a rider."] if same_order else ["Rider is already busy."])
+
+    assigned = Order.objects.filter(rider__isnull=False).values_list("pk", "rider_id")
+
+    assert list(assigned) == [(winner["id"], winner["rider_id"])]

@@ -2,6 +2,7 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from apps.accounts.models import User
 from apps.cart.models import Cart
 from apps.inventory.models import Inventory, Warehouse
 from apps.inventory.services import InsufficientReservedStock, release_stock, reserve_stock
@@ -242,3 +243,45 @@ def mark_order_as_ready(*, packer, order_id):
         new_status=Order.Status.READY,
         user=packer,
     )
+
+
+def _is_rider_busy(*, rider):
+    return Order.objects.filter(
+        rider=rider,
+        status__in=[
+            Order.Status.READY,
+            Order.Status.OUT_FOR_DELIVERY,
+        ],
+    ).exists()
+
+
+@transaction.atomic
+def assign_rider(*, packer, order_id, rider_id):
+    order = _get_locked_warehouse_order(packer=packer, order_id=order_id)
+    if order.status != Order.Status.READY:
+        raise OrderError("Only ready orders can be assigned.")
+
+    if order.rider_id is not None:
+        raise OrderError("Order already has a rider.")
+
+    rider = (
+        User.objects.select_for_update()
+        .filter(
+            pk=rider_id,
+            role=User.Role.RIDER,
+            is_active=True,
+            warehouse_id=order.warehouse_id,
+        )
+        .first()
+    )
+    if rider is None:
+        raise OrderError("Invalid or unavailable rider.")
+
+    if _is_rider_busy(rider=rider):
+        raise OrderError("Rider is already busy.")
+
+    order.rider = rider
+
+    order.save(update_fields=["rider", "updated_at"])
+
+    return order

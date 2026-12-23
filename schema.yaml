@@ -530,6 +530,40 @@ paths:
               schema:
                 $ref: '#/components/schemas/WarehouseOrder'
           description: ''
+  /api/v1/warehouse/orders/{id}/assign-rider/:
+    post:
+      operationId: v1_warehouse_orders_assign_rider_create
+      summary: Assign a rider to a ready order.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - Warehouse Orders
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRider'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AssignRider'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AssignRider'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseOrder'
+          description: ''
   /api/v1/warehouse/orders/{id}/prepare/:
     post:
       operationId: v1_warehouse_orders_prepare_create
@@ -609,6 +643,14 @@ paths:
           description: ''
 components:
   schemas:
+    AssignRider:
+      type: object
+      properties:
+        rider_id:
+          type: integer
+          minimum: 1
+      required:
+      - rider_id
     CartItemCreate:
       type: object
       properties:
@@ -1003,6 +1045,10 @@ components:
           allOf:
           - $ref: '#/components/schemas/StatusEnum'
           readOnly: true
+        rider_id:
+          type: integer
+          readOnly: true
+          nullable: true
         items:
           type: array
           items:
@@ -1020,6 +1066,7 @@ components:
       - created_at
       - id
       - items
+      - rider_id
       - status
       - updated_at
     WarehouseOrderItem:
