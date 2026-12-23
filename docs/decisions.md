@@ -264,6 +264,65 @@ This document records the architectural and technical decisions made during the 
 - Preserved reserved inventory during preparation and packing.
 - Added 19 automated warehouse order tests.
 
+## 10. Rider Assignment
+
+### Manual Rider Assignment
+
+V1 uses manual rider assignment by warehouse packers.
+
+This keeps the allocation workflow simple while allowing
+warehouse staff to control delivery operations.
+
+Automatic rider allocation is planned for future versions.
+
+### Warehouse Isolation
+
+Riders can only be assigned to orders belonging to their
+assigned warehouse.
+
+Warehouse identity is validated using warehouse IDs,
+even when multiple warehouses serve the same area.
+
+### Rider Availability
+
+A rider can have only one active order at a time.
+
+Availability is derived from orders with READY or
+OUT_FOR_DELIVERY status.
+
+A separate is_busy database field is avoided to prevent
+duplicated state and synchronization issues.
+
+### Assignment and Dispatch
+
+Rider assignment and order dispatch are separate operations.
+
+An assigned order remains in READY status until the rider
+collects the order from the warehouse.
+
+Inventory remains reserved until dispatch.
+
+### Transaction Safety
+
+Rider assignment uses transaction.atomic() and
+select_for_update() to protect against concurrent assignments.
+
+The locking order is:
+
+1. Order row.
+2. Rider user row.
+3. Rider availability check.
+4. Assignment update.
+
+This ensures competing requests revalidate availability
+after acquiring the required locks.
+
+### API Response Design
+
+Warehouse order responses include a nullable rider_id field
+to expose assignment information without unnecessarily
+exposing rider personal details.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -277,13 +336,17 @@ This document records the architectural and technical decisions made during the 
 | Cart Management | 41 |
 | Order and Checkout | 66 |
 | Warehouse Order Management | 19 |
-| **Total** | **242** |
+| Rider Assignment | 35 |
+| **Total** | **277** |
 
 ### Latest Verification
 
-- All 223 automated tests passed locally.
+- All 277 automated tests passed locally.
+- All 35 rider assignment test cases passed.
+- Concurrent rider assignment tests passed.
+- Transaction rollback tests passed.
 - Ruff linting and formatting checks passed.
 - Django system checks reported no issues.
 - No pending model migrations detected.
-- OpenAPI schema validation completed without reported errors.
+- OpenAPI schema validation completed successfully.
 - Git diff whitespace checks passed.

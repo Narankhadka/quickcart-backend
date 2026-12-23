@@ -475,6 +475,83 @@ belonging to their active warehouse.
 Added 19 automated tests covering permissions, warehouse
 isolation, status transitions, inventory preservation,
 transaction rollback and concurrent order processing.
+
+## Rider Assignment
+
+Warehouse packers can manually assign an available rider to a ready order.
+
+### API Endpoint
+
+POST /api/v1/warehouse/orders/{id}/assign-rider/
+
+### Request Body
+
+    {
+        "rider_id": 23
+    }
+
+### Business Rules
+
+- Only authorized warehouse packers can assign riders.
+- The order must belong to the packer's warehouse.
+- The order must be in READY status.
+- The order must not already have a rider.
+- The rider must exist and be active.
+- The user must have the RIDER role.
+- The rider must belong to the same warehouse as the order.
+- A rider can have only one active order at a time.
+
+### Rider Availability
+
+A rider is considered busy when assigned to an order
+with either of the following statuses:
+
+- READY
+- OUT_FOR_DELIVERY
+
+Availability is calculated dynamically from existing orders.
+
+### Assignment Behavior
+
+- The assigned rider is saved on the order.
+- The order remains in READY status.
+- Available and reserved inventory remain unchanged.
+- No stock movement is created.
+- No order status history entry is created.
+- Warehouse order responses include rider_id.
+- Unassigned orders return rider_id as null.
+
+### Concurrency Protection
+
+Rider assignment runs inside transaction.atomic().
+
+The service locks the order row first, followed by the rider
+row using select_for_update().
+
+Rider availability is checked after acquiring the rider lock.
+
+This protects against concurrent assignment of different
+riders to the same order and assignment of the same rider
+to multiple active orders.
+
+### HTTP Response Codes
+
+| Status | Description |
+|--------|-------------|
+| 200 | Rider assigned successfully |
+| 400 | Invalid input, unavailable rider or invalid order state |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Order not found or outside the assigned warehouse |
+
+### Automated Testing
+
+File: tests/test_rider_assignment.py
+
+35 automated test cases cover assignment, input validation,
+permissions, warehouse isolation, rider availability,
+inventory preservation, transaction rollback and concurrent
+assignment requests.
 ## Future Improvements
 
 - Warehouse order management.

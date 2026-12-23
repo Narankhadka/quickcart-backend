@@ -62,7 +62,8 @@ def check_stock(released=False):
 def test_workflow(api, order, packer, customer):
     data = api.get(url("detail", order)).json()
     assert api.get(reverse("warehouse-orders-list")).json() == [data]
-    assert set(data) == {"id", "status", "items", "created_at", "updated_at"}
+    assert set(data) == {"id", "status", "rider_id", "items", "created_at", "updated_at"}
+    assert data["rider_id"] is None
     assert data["items"] == [{"id": order.items.get().pk, "product_name": "Rice", "quantity": 3}]
 
     for action, status in [("prepare", "preparing"), ("ready", "ready")]:
