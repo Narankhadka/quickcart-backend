@@ -9,13 +9,14 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsCustomer, IsWarehousePacker
+from apps.accounts.permissions import IsCustomer, IsRider, IsWarehousePacker
 
 from .models import Order
 from .serializers import (
     AssignRiderSerializer,
     CheckoutSerializer,
     OrderSerializer,
+    RiderOrderSerializer,
     WarehouseOrderSerializer,
 )
 from .services import (
@@ -210,3 +211,35 @@ class WarehouseOrderViewSet(
             raise ValidationError(str(error)) from error
 
         return Response(WarehouseOrderSerializer(order).data)
+
+
+@extend_schema(tags=["Rider Orders"])
+@extend_schema_view(
+    list=extend_schema(summary="List my assigned orders"),
+    retrieve=extend_schema(summary="Get assigned order details"),
+)
+class RiderOrderViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    viewsets.GenericViewSet,
+):
+    permission_classes = [IsRider]
+    serializer_class = RiderOrderSerializer
+    lookup_value_regex = r"[0-9]+"
+
+    def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Order.objects.none()
+
+        return (
+            Order.objects.filter(
+                rider=self.request.user,
+                status__in=[
+                    Order.Status.READY,
+                    Order.Status.OUT_FOR_DELIVERY,
+                ],
+            )
+            .select_related("warehouse")
+            .prefetch_related("items")
+            .order_by("-id")
+        )

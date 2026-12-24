@@ -323,6 +323,49 @@ Warehouse order responses include a nullable rider_id field
 to expose assignment information without unnecessarily
 exposing rider personal details.
 
+## 11. Rider Order Management
+
+### Access Control
+
+A dedicated IsRider permission class restricts access
+to authenticated and active riders.
+
+### Data Isolation
+
+Orders are filtered using the authenticated rider
+rather than a client-provided rider ID.
+
+This prevents riders from accessing orders assigned
+to other riders.
+
+### Active Order Visibility
+
+Only orders with the following statuses are visible:
+
+- READY
+- OUT_FOR_DELIVERY
+
+Completed and inactive orders are excluded from
+the active delivery workflow.
+
+### Read-Only API Design
+
+Rider order endpoints support list and retrieve
+operations only.
+
+Future order status transitions will use dedicated
+service functions and API actions.
+
+### Query Optimization
+
+The API uses select_related() and prefetch_related()
+to prevent N+1 database queries.
+
+### Data Privacy
+
+A dedicated RiderOrderSerializer exposes only the
+information required for delivery operations.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -337,11 +380,13 @@ exposing rider personal details.
 | Order and Checkout | 66 |
 | Warehouse Order Management | 19 |
 | Rider Assignment | 35 |
-| **Total** | **277** |
+| Rider Order Management | 17 |
+| **Total** | **294** |
 
 ### Latest Verification
 
-- All 277 automated tests passed locally.
+- All 294 automated tests passed locally.
+- All 17 rider order management tests passed.
 - All 35 rider assignment test cases passed.
 - Concurrent rider assignment tests passed.
 - Transaction rollback tests passed.

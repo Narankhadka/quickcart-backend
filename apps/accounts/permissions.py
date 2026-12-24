@@ -25,3 +25,12 @@ class IsWarehousePacker(permissions.BasePermission):
             and user.warehouse_id is not None
             and user.warehouse.is_active
         )
+
+
+class IsRider(permissions.BasePermission):
+    message = "Only active riders can access this resource"
+
+    def has_permission(self, request, view):
+        user = request.user
+
+        return user.is_authenticated and user.is_active and user.role == "rider"

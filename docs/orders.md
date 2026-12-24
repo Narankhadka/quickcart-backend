@@ -75,7 +75,7 @@ Maintains an audit history of order status transitions.
 | GET | /api/v1/orders/{id}/ | Retrieve order details |
 | POST | /api/v1/orders/{id}/cancel/ | Cancel an order |
 
-All endpoints require authenticated customer access.
+The customer endpoints listed above require authenticated customer access
 
 ## Checkout API
 
@@ -552,11 +552,53 @@ File: tests/test_rider_assignment.py
 permissions, warehouse isolation, rider availability,
 inventory preservation, transaction rollback and concurrent
 assignment requests.
+## Rider Order Management
+
+Active riders can view their assigned orders through
+dedicated read-only API endpoints.
+
+### API Endpoints
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | /api/v1/rider/orders/ | List assigned active orders |
+| GET | /api/v1/rider/orders/{id}/ | Retrieve assigned order details |
+
+### Business Rules
+
+- Only authenticated active riders can access these endpoints.
+- Riders can only access their own assigned orders.
+- Only READY and OUT_FOR_DELIVERY orders are visible.
+- Unassigned orders are excluded.
+- Orders assigned to other riders return HTTP 404.
+- Generic order modification is prohibited.
+
+### Response Fields
+
+- Order ID
+- Order status
+- Warehouse name
+- Delivery address
+- Delivery area
+- Order items
+- Creation timestamp
+
+Product prices, order totals, idempotency keys and
+internal inventory details are excluded.
+
+### Query Optimization
+
+The API uses select_related() for warehouse information
+and prefetch_related() for order items to prevent N+1 queries.
+
+### Automated Testing
+
+17 automated test cases cover permissions, order visibility,
+data isolation, response fields, read-only access and
+database query optimization.
+
 ## Future Improvements
 
-- Warehouse order management.
-- Order preparation and packing.
-- Rider assignment.
 - Dispatch inventory management.
 - Delivery tracking.
 - Failed delivery handling.
