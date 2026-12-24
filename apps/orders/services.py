@@ -5,7 +5,12 @@ from django.db import transaction
 from apps.accounts.models import User
 from apps.cart.models import Cart
 from apps.inventory.models import Inventory, Warehouse
-from apps.inventory.services import InsufficientReservedStock, release_stock, reserve_stock
+from apps.inventory.services import (
+    InsufficientReservedStock,
+    dispatch_stock,
+    release_stock,
+    reserve_stock,
+)
 
 from .models import Order, OrderItem, OrderStatusHistory
 
@@ -285,3 +290,43 @@ def assign_rider(*, packer, order_id, rider_id):
     order.save(update_fields=["rider", "updated_at"])
 
     return order
+
+
+@transaction.atomic
+def dispatch_order(*, rider, order_id):
+    if not rider.is_active or rider.role != User.Role.RIDER:
+        raise OrderError("Only active riders can dispatch orders.")
+
+    # lock the order to prevent duplicate dispatch requests.
+
+    order = (
+        Order.objects.select_for_update()
+        .filter(
+            pk=order_id,
+            rider=rider,
+        )
+        .first()
+    )
+
+    if order is None:
+        raise OrderNotFoundError("Order not found.")
+
+    if order.status != Order.Status.READY:
+        raise OrderError("Only ready orders can be dispatched.")
+
+    order_items = order.items.select_related("inventory").order_by("inventory_id")
+    try:
+        for item in order_items:
+            dispatch_stock(
+                inventory=item.inventory,
+                quantity=item.quantity,
+                user=rider,
+            )
+    except InsufficientReservedStock as error:
+        raise OrderError(str(error)) from error
+
+    return _change_order_status(
+        order=order,
+        new_status=Order.Status.OUT_FOR_DELIVERY,
+        user=rider,
+    )

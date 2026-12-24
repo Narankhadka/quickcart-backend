@@ -74,3 +74,32 @@ def release_stock(*, inventory, quantity, user):
         created_by=user,
     )
     return inventory
+
+
+@transaction.atomic
+def dispatch_stock(*, inventory, quantity, user):
+    if quantity <= 0:
+        raise ValueError("Quantity must be greater than zero.")
+
+    # lock the inventory row to prevent concurrent stock changes.
+    inventory = Inventory.objects.select_for_update().get(
+        pk=inventory.pk,
+    )
+
+    if inventory.reserved < quantity:
+        raise InsufficientReservedStock("Insufficient reserved stock.")
+
+    # Available stock was already reduced during checkout.
+    # Dispatch only removes reserved stock.
+
+    inventory.reserved -= quantity
+
+    inventory.save(update_fields=["reserved"])
+
+    StockMovement.objects.create(
+        inventory=inventory,
+        type=StockMovement.Type.DISPATCHED,
+        quantity=quantity,
+        created_by=user,
+    )
+    return inventory
