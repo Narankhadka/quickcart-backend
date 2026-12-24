@@ -366,6 +366,53 @@ to prevent N+1 database queries.
 A dedicated RiderOrderSerializer exposes only the
 information required for delivery operations.
 
+## 12. Order Dispatch
+
+### Rider-Confirmed Pickup
+
+V1 uses rider-confirmed pickup to initiate dispatch.
+
+The warehouse packer physically hands over the order,
+and the assigned rider confirms collection through the API.
+
+Two-step handover verification may be introduced in V2.
+
+### Inventory Accounting
+
+Available stock is reduced during checkout.
+
+Dispatch reduces only reserved stock because the products
+physically leave the warehouse at this stage.
+
+This prevents duplicate stock deduction.
+
+### Transaction Safety
+
+The dispatch operation uses an atomic transaction
+and row-level locking.
+
+The order is locked before validating its status.
+Inventory rows are processed in ascending inventory ID
+order to reduce deadlock risk.
+
+Any failure rolls back inventory changes, stock movements,
+order status updates and status history.
+
+### Authorization
+
+Only the assigned active rider can dispatch an order.
+
+The rider identity is obtained from the authenticated
+request, while dispatch quantities are retrieved from
+stored order items.
+
+### Duplicate Dispatch Prevention
+
+Only READY orders can transition to OUT_FOR_DELIVERY.
+
+Repeated dispatch requests are rejected to prevent
+duplicate inventory deductions.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -381,11 +428,14 @@ information required for delivery operations.
 | Warehouse Order Management | 19 |
 | Rider Assignment | 35 |
 | Rider Order Management | 17 |
-| **Total** | **294** |
+| Order Dispatch | 22 |
+| **Total** | **316** |
 
 ### Latest Verification
 
-- All 294 automated tests passed locally.
+- All 316 automated tests passed locally.
+- All 22 order dispatch test cases passed.
+- Concurrent dispatch and transaction rollback tests passed.
 - All 17 rider order management tests passed.
 - All 35 rider assignment test cases passed.
 - Concurrent rider assignment tests passed.

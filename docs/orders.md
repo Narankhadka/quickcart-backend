@@ -555,7 +555,8 @@ assignment requests.
 ## Rider Order Management
 
 Active riders can view their assigned orders through
-dedicated read-only API endpoints.
+dedicated read-only endpoints and confirm pickup
+through a separate dispatch action.
 
 ### API Endpoints
 
@@ -596,6 +597,72 @@ and prefetch_related() for order items to prevent N+1 queries.
 17 automated test cases cover permissions, order visibility,
 data isolation, response fields, read-only access and
 database query optimization.
+
+## Order Dispatch
+
+Order dispatch occurs when the assigned rider confirms
+physical collection of an order from the warehouse.
+
+### API Endpoint
+
+POST /api/v1/rider/orders/{id}/dispatch/
+
+No request body is required.
+
+### Business Rules
+
+- Only active riders can dispatch orders.
+- Riders can dispatch only their assigned orders.
+- The order must be in READY status.
+- Sufficient reserved inventory must exist.
+- Duplicate dispatch requests are rejected.
+
+### Status Transition
+
+READY → OUT_FOR_DELIVERY
+
+### Inventory Management
+
+Dispatch reduces reserved stock while keeping available
+stock unchanged.
+
+| Inventory | Before | After |
+|-----------|-------:|------:|
+| Available | 95 | 95 |
+| Reserved | 5 | 2 |
+| Physical | 100 | 97 |
+
+A DISPATCHED stock movement is recorded for each order item.
+
+### Transaction Safety
+
+- The complete dispatch operation runs inside an atomic transaction.
+- The order row is locked before status validation.
+- Inventory rows are processed in ascending inventory ID order.
+- Any failure rolls back all database changes.
+
+### Audit History
+
+Each successful dispatch records the status transition,
+assigned rider and timestamp in OrderStatusHistory.
+
+### HTTP Response Codes
+
+| Status | Description |
+|--------|-------------|
+| 200 | Order dispatched successfully |
+| 400 | Invalid status or insufficient reserved stock |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Order not found or not assigned to the rider |
+
+### Automated Testing
+
+22 automated test cases cover dispatch validation,
+permissions, inventory deduction, duplicate requests,
+transaction rollback and concurrent dispatch.
+
+Test file: tests/test_order_dispatch.py
 
 ## Future Improvements
 

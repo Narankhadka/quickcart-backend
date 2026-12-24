@@ -530,6 +530,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/RiderOrder'
           description: ''
+  /api/v1/rider/orders/{id}/dispatch/:
+    post:
+      operationId: v1_rider_orders_dispatch_create
+      summary: Confirm order pickup and start delivery
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - Rider Orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RiderOrder'
+          description: ''
   /api/v1/warehouse/orders/:
     get:
       operationId: v1_warehouse_orders_list
