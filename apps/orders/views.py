@@ -24,6 +24,7 @@ from .services import (
     OrderNotFoundError,
     assign_rider,
     cancel_order,
+    delivery_order,
     dispatch_order,
     mark_order_as_ready,
     place_order,
@@ -254,6 +255,26 @@ class RiderOrderViewSet(
     def confirm_pickup(self, request, pk=None):
         try:
             order = dispatch_order(
+                rider=request.user,
+                order_id=pk,
+            )
+        except OrderNotFoundError as error:
+            raise NotFound(str(error)) from error
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(RiderOrderSerializer(order).data)
+
+    @extend_schema(
+        summary="Confirm successful order delivery",
+        request=None,
+        responses={200: RiderOrderSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="deliver")
+    def confirm_delivery(self, request, pk=None):
+        try:
+            # Only the authenticated rider can confirm delivery.
+            order = delivery_order(
                 rider=request.user,
                 order_id=pk,
             )

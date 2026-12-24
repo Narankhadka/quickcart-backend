@@ -554,9 +554,8 @@ inventory preservation, transaction rollback and concurrent
 assignment requests.
 ## Rider Order Management
 
-Active riders can view their assigned orders through
-dedicated read-only endpoints and confirm pickup
-through a separate dispatch action.
+Active riders can view assigned orders and perform
+dedicated actions to confirm pickup and successful delivery.
 
 ### API Endpoints
 
@@ -663,6 +662,69 @@ permissions, inventory deduction, duplicate requests,
 transaction rollback and concurrent dispatch.
 
 Test file: tests/test_order_dispatch.py
+
+## Delivery Confirmation
+
+Delivery confirmation records the successful handover
+of an order to the customer.
+
+### API Endpoint
+
+POST /api/v1/rider/orders/{id}/deliver/
+
+No request body is required.
+
+### Business Rules
+
+- Only authenticated active riders can confirm delivery.
+- Riders can confirm only their assigned orders.
+- The order must be in OUT_FOR_DELIVERY status.
+- Duplicate delivery confirmations are rejected.
+- Rider assignment is preserved for historical records.
+
+### Status Transition
+
+OUT_FOR_DELIVERY → DELIVERED
+
+### Inventory Management
+
+Delivery confirmation does not modify inventory.
+
+Stock was already deducted during dispatch.
+No additional stock movement is created.
+
+### Rider Availability
+
+Delivered orders are excluded from active deliveries.
+
+The rider becomes available for another assignment
+when no other active orders remain.
+
+### Transaction Safety
+
+Delivery confirmation uses atomic transactions
+and order-level row locking.
+
+The status update and history creation are rolled
+back together if an operation fails.
+
+### HTTP Response Codes
+
+| Status | Description |
+|--------|-------------|
+| 200 | Delivery confirmed successfully |
+| 400 | Invalid order status or duplicate confirmation |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Order not found or assigned to another rider |
+
+### Automated Testing
+
+19 automated test cases cover permissions, ownership,
+status transitions, inventory preservation, rider
+availability, rollback and concurrent confirmation.
+
+Test file: tests/test_delivery_confirmation.py
 
 ## Future Improvements
 

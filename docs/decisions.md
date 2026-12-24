@@ -413,6 +413,43 @@ Only READY orders can transition to OUT_FOR_DELIVERY.
 Repeated dispatch requests are rejected to prevent
 duplicate inventory deductions.
 
+## 13. Delivery Confirmation
+
+### Rider-Confirmed Delivery
+
+V1 allows the assigned rider to confirm successful
+delivery after handing over the order to the customer.
+
+Customer OTP verification may be introduced in V2.
+
+### Status Transition
+
+Only OUT_FOR_DELIVERY orders can transition to DELIVERED.
+
+Delivered orders cannot be confirmed again.
+
+### Inventory Preservation
+
+Delivery confirmation does not modify inventory because
+stock was already deducted during dispatch.
+
+### Rider Availability
+
+Rider availability is derived from active order statuses.
+
+Once an order is delivered, the rider becomes available
+for another assignment if no active orders remain.
+
+The rider relationship is preserved for historical records.
+
+### Transaction Safety
+
+Atomic transactions and row-level locking prevent
+duplicate delivery confirmation during concurrent requests.
+
+Order status updates and history creation are performed
+within the same transaction.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -429,11 +466,13 @@ duplicate inventory deductions.
 | Rider Assignment | 35 |
 | Rider Order Management | 17 |
 | Order Dispatch | 22 |
-| **Total** | **316** |
+| Delivery Confirmation | 19 |
+| **Total** | **335** |
 
 ### Latest Verification
 
-- All 316 automated tests passed locally.
+- All 335 automated tests passed locally.
+- All 19 delivery confirmation tests passed.
 - All 22 order dispatch test cases passed.
 - Concurrent dispatch and transaction rollback tests passed.
 - All 17 rider order management tests passed.
