@@ -330,3 +330,32 @@ def dispatch_order(*, rider, order_id):
         new_status=Order.Status.OUT_FOR_DELIVERY,
         user=rider,
     )
+
+
+@transaction.atomic
+def delivery_order(*, rider, order_id):
+    if not rider.is_active or rider.role != User.Role.RIDER:
+        raise OrderError("Only active riders can confirm delivery.")
+
+    # Lock the order to prevent duplicate delivery confirmation.
+
+    order = (
+        Order.objects.select_for_update()
+        .filter(
+            pk=order_id,
+            rider=rider,
+        )
+        .first()
+    )
+
+    if order is None:
+        raise OrderNotFoundError("Order not found.")
+
+    if order.status != Order.Status.OUT_FOR_DELIVERY:
+        raise OrderError("Only dispatched orders can be delivered.")
+
+    return _change_order_status(
+        order=order,
+        new_status=Order.Status.DELIVERED,
+        user=rider,
+    )
