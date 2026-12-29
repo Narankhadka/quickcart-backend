@@ -118,6 +118,13 @@ class OrderItem(models.Model):
 
 
 class OrderStatusHistory(models.Model):
+    class FailureReason(models.TextChoices):
+        CUSTOMER_UNAVAILABLE = "customer_unavailable", "Customer unavailable"
+        CUSTOMER_REFUSED = "customer_refused", "Customer refused"
+        INCORRECT_ADDRESS = "incorrect_address", "Incorrect address"
+        CUSTOMER_UNREACHABLE = "customer_unreachable", "Customer unreachable"
+        OTHER = "other", "Other"
+
     order = models.ForeignKey(
         Order,
         on_delete=models.CASCADE,
@@ -134,6 +141,12 @@ class OrderStatusHistory(models.Model):
     to_status = models.CharField(
         max_length=20,
         choices=Order.Status.choices,
+    )
+    failure_reason = models.CharField(
+        max_length=30,
+        choices=FailureReason.choices,
+        blank=True,
+        default="",
     )
 
     changed_by = models.ForeignKey(

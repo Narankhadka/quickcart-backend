@@ -568,7 +568,7 @@ dedicated actions to confirm pickup and successful delivery.
 
 - Only authenticated active riders can access these endpoints.
 - Riders can only access their own assigned orders.
-- Only READY and OUT_FOR_DELIVERY orders are visible.
+- Only READY, OUT_FOR_DELIVERY and DELIVERY_FAILED orders are visible.
 - Unassigned orders are excluded.
 - Orders assigned to other riders return HTTP 404.
 - Generic order modification is prohibited.
@@ -725,6 +725,80 @@ status transitions, inventory preservation, rider
 availability, rollback and concurrent confirmation.
 
 Test file: tests/test_delivery_confirmation.py
+
+## Failed Delivery
+
+An assigned rider can report a failed delivery when the
+customer cannot receive the order.
+
+### API Endpoint
+
+POST /api/v1/rider/orders/{id}/fail-delivery/
+
+### Request Body
+
+```json
+{
+  "failure_reason": "customer_refused"
+}
+```
+
+### Supported Failure Reasons
+
+- customer_unavailable
+- customer_refused
+- incorrect_address
+- customer_unreachable
+- other
+
+### Business Rules
+
+- Only authenticated active riders can report failure.
+- Riders can only report failure for their assigned orders.
+- Only OUT_FOR_DELIVERY orders can transition to DELIVERY_FAILED.
+- A valid failure reason is required.
+- Duplicate failure reports are rejected.
+- Failed orders remain visible to the assigned rider.
+- The rider remains busy until warehouse return.
+
+### Status Transition
+
+OUT_FOR_DELIVERY → DELIVERY_FAILED
+
+### Inventory Behavior
+
+Reporting a failed delivery does not modify available
+or reserved inventory.
+
+The rider still holds the dispatched products.
+Stock restoration requires a separate warehouse
+return confirmation.
+
+### Transaction Safety
+
+The service uses transaction.atomic() and select_for_update()
+to prevent conflicting delivery outcomes.
+
+Order status and history updates are performed within
+the same transaction.
+
+### HTTP Responses
+
+| Status | Description |
+| --- | --- |
+| 200 | Failure reported successfully |
+| 400 | Invalid reason or order status |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Order not found or assigned to another rider |
+
+### Automated Testing
+
+30 automated tests cover failure reasons, permissions,
+ownership, inventory preservation, invalid transitions,
+duplicate requests, rollback and concurrency.
+
+Test file: tests/test_failed_delivery.py
 
 ## Future Improvements
 

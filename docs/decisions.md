@@ -450,6 +450,42 @@ duplicate delivery confirmation during concurrent requests.
 Order status updates and history creation are performed
 within the same transaction.
 
+## 14. Failed Delivery
+
+### Failure Reporting
+
+Only the assigned active rider can report a delivery failure.
+
+A failure reason is required and validated against
+predefined choices.
+
+### Failure Reason Storage
+
+Failure reasons are stored in OrderStatusHistory
+to preserve the historical context of each transition.
+
+### Inventory Consistency
+
+Failed deliveries do not automatically restore stock
+because the products remain with the rider.
+
+Warehouse return confirmation will handle stock restoration.
+
+### Rider Availability
+
+Riders remain busy while holding failed delivery products.
+
+DELIVERY_FAILED orders remain visible until warehouse return.
+
+### Transaction Safety
+
+Atomic transactions and row-level locking prevent
+duplicate failure reports and conflicting delivery outcomes.
+
+Order status changes and history creation are performed
+within the same transaction.
+
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -463,11 +499,12 @@ within the same transaction.
 | Cart Management | 41 |
 | Order and Checkout | 66 |
 | Warehouse Order Management | 19 |
-| Rider Assignment | 35 |
+| Rider Assignment | 37 |
 | Rider Order Management | 17 |
 | Order Dispatch | 22 |
 | Delivery Confirmation | 19 |
-| **Total** | **335** |
+| Failed Delivery | 30 |
+| **Total** | **367** |
 
 ### Latest Verification
 

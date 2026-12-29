@@ -15,6 +15,7 @@ from .models import Order
 from .serializers import (
     AssignRiderSerializer,
     CheckoutSerializer,
+    FailedDeliverySerializer,
     OrderSerializer,
     RiderOrderSerializer,
     WarehouseOrderSerializer,
@@ -26,6 +27,7 @@ from .services import (
     cancel_order,
     delivery_order,
     dispatch_order,
+    fail_delivery,
     mark_order_as_ready,
     place_order,
     start_preparing_order,
@@ -239,6 +241,7 @@ class RiderOrderViewSet(
                 status__in=[
                     Order.Status.READY,
                     Order.Status.OUT_FOR_DELIVERY,
+                    Order.Status.DELIVERY_FAILED,
                 ],
             )
             .select_related("warehouse")
@@ -280,6 +283,31 @@ class RiderOrderViewSet(
             )
         except OrderNotFoundError as error:
             raise NotFound(str(error)) from error
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(RiderOrderSerializer(order).data)
+
+    @extend_schema(
+        summary="Report failed delivery",
+        request=FailedDeliverySerializer,
+        responses={200: RiderOrderSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="fail-delivery")
+    def report_failed_delivery(self, request, pk=None):
+        serializer = FailedDeliverySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            order = fail_delivery(
+                rider=request.user,
+                order_id=pk,
+                failure_reason=serializer.validated_data["failure_reason"],
+            )
+
+        except OrderNotFoundError as error:
+            raise NotFound(str(error)) from error
+
         except OrderError as error:
             raise ValidationError(str(error)) from error
 

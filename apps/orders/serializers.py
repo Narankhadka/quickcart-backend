@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Order, OrderItem
+from .models import Order, OrderItem, OrderStatusHistory
 
 
 class CheckoutSerializer(serializers.Serializer):
@@ -93,3 +93,9 @@ class RiderOrderSerializer(serializers.ModelSerializer):
         model = Order
         fields = ["id", "status", "warehouse_name", "address", "area", "items", "created_at"]
         read_only_fields = fields
+
+
+class FailedDeliverySerializer(serializers.Serializer):
+    failure_reason = serializers.ChoiceField(
+        choices=OrderStatusHistory.FailureReason.choices,
+    )
