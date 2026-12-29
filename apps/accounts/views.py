@@ -2,7 +2,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from .serializers import RegisterSerializer
+from .serializers import LoginSerializer, RegisterSerializer
 
 # Create your views here.
 
@@ -22,6 +22,7 @@ class RegisterApi(generics.CreateAPIView):
     summary="Login and obtain JWT tokens",
 )
 class LoginApi(TokenObtainPairView):
+    serializer_class = LoginSerializer
     throttle_scope = "auth"
 
 

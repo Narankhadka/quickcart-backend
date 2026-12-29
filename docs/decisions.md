@@ -28,6 +28,9 @@ This document records the architectural and technical decisions made during the 
 - Configured access and refresh tokens.
 - Set the access token lifetime to 30 minutes.
 - Implemented scoped authentication rate limiting of 10 requests per minute.
+- Implemented case-insensitive email login using a custom
+  SimpleJWT serializer.
+- Preserved password case sensitivity and inactive account restrictions.
 
 ## 4. Catalog Management
 
@@ -531,7 +534,7 @@ to reduce deadlock risk.
 
 | Module | Tests |
 | --- | ---: |
-| Authentication | 20 |
+| Authentication | 26 |
 | Catalog | 42 |
 | Permissions | 5 |
 | Inventory Models | 19 |
@@ -546,7 +549,7 @@ to reduce deadlock risk.
 | Delivery Confirmation | 19 |
 | Failed Delivery | 30 |
 | Warehouse Return | 24 |
-| **Total** | **391** |
+| **Total** | **397** |
 
 ### Latest Verification
 
