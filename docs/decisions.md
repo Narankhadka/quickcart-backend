@@ -485,6 +485,47 @@ duplicate failure reports and conflicting delivery outcomes.
 Order status changes and history creation are performed
 within the same transaction.
 
+## 15. Warehouse Return Management
+
+### Return Authorization
+
+Only active packers assigned to the order's warehouse
+can confirm product returns.
+
+Riders cannot confirm their own returns to maintain
+separation of duties.
+
+### Inventory Restoration
+
+Available stock increases by the returned quantity.
+Reserved stock remains unchanged because it was
+already deducted during dispatch.
+
+Each returned product creates a RETURNED stock movement.
+
+### Return Policy
+
+V1 supports complete returns of sellable products only.
+
+Partial returns and damaged goods management are
+deferred to future versions.
+
+### Rider Availability
+
+Riders remain busy until warehouse return confirmation.
+
+The original rider assignment is preserved for
+historical tracking.
+
+### Transaction and Concurrency
+
+Atomic transactions ensure inventory restoration,
+stock movements and order history are saved together.
+
+Row-level locking prevents duplicate returns.
+
+Inventory rows are processed in ascending ID order
+to reduce deadlock risk.
 
 ### Current Test Coverage
 
@@ -504,18 +545,17 @@ within the same transaction.
 | Order Dispatch | 22 |
 | Delivery Confirmation | 19 |
 | Failed Delivery | 30 |
-| **Total** | **367** |
+| Warehouse Return | 24 |
+| **Total** | **391** |
 
 ### Latest Verification
 
-- All 335 automated tests passed locally.
-- All 19 delivery confirmation tests passed.
-- All 22 order dispatch test cases passed.
-- Concurrent dispatch and transaction rollback tests passed.
-- All 17 rider order management tests passed.
-- All 35 rider assignment test cases passed.
-- Concurrent rider assignment tests passed.
+- All 391 automated tests passed locally.
+- All 24 warehouse return tests passed.
+- All 30 failed delivery tests passed.
+- Concurrent warehouse return tests passed.
 - Transaction rollback tests passed.
+- Inventory restoration and warehouse isolation verified.
 - Ruff linting and formatting checks passed.
 - Django system checks reported no issues.
 - No pending model migrations detected.

@@ -10,6 +10,7 @@ from apps.inventory.services import (
     dispatch_stock,
     release_stock,
     reserve_stock,
+    return_stock,
 )
 
 from .models import Order, OrderItem, OrderStatusHistory
@@ -188,8 +189,8 @@ def cancel_order(*, customer, order_id):
 
 
 def _get_locked_warehouse_order(*, packer, order_id):
-    if packer.role != "packer":
-        raise OrderError("Only packers can manage orders.")
+    if packer.role != User.Role.PACKER or not packer.is_active:
+        raise OrderError("Only active packers can manage orders.")
 
     if packer.warehouse_id is None or not packer.warehouse.is_active:
         raise OrderError("An active warehouse assignment is required")
@@ -395,4 +396,31 @@ def fail_delivery(*, rider, order_id, failure_reason):
         new_status=Order.Status.DELIVERY_FAILED,
         user=rider,
         failure_reason=failure_reason,
+    )
+
+
+@transaction.atomic
+def return_order(*, packer, order_id):
+    order = _get_locked_warehouse_order(
+        packer=packer,
+        order_id=order_id,
+    )
+
+    if order.status != Order.Status.DELIVERY_FAILED:
+        raise OrderError("Only failed deliveries can be returned.")
+
+    # Process inventory in a consistent order to reduce deadlocks.
+
+    order_items = order.items.select_related("inventory").order_by("inventory_id")
+    for item in order_items:
+        return_stock(
+            inventory=item.inventory,
+            quantity=item.quantity,
+            user=packer,
+        )
+
+    return _change_order_status(
+        order=order,
+        new_status=Order.Status.RETURNED,
+        user=packer,
     )

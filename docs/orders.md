@@ -800,11 +800,81 @@ duplicate requests, rollback and concurrency.
 
 Test file: tests/test_failed_delivery.py
 
+## Warehouse Return Management
+
+Warehouse packers can confirm the physical return of
+products following a failed delivery.
+
+### API Endpoint
+
+POST /api/v1/warehouse/orders/{id}/return/
+
+No request body is required.
+
+### Business Rules
+
+- Only active warehouse packers can confirm returns.
+- Packers can only manage their assigned warehouse.
+- Only DELIVERY_FAILED orders can be returned.
+- All products must be physically received and sellable.
+- Duplicate returns are rejected.
+- Partial and damaged returns are deferred to V2.
+
+### Status Transition
+
+DELIVERY_FAILED → RETURNED
+
+### Inventory Restoration
+
+- Increase available stock by the returned quantity.
+- Keep reserved stock unchanged.
+- Create a RETURNED stock movement for each product.
+- Record the packer responsible for receiving the goods.
+
+### Rider Availability
+
+The rider becomes available for another assignment
+when no active orders remain.
+
+The original rider assignment is preserved for audit purposes.
+
+### Transaction Safety
+
+- Atomic inventory and order updates.
+- Order-level locking to prevent duplicate returns.
+- Inventory row locking in deterministic order.
+- Complete rollback if any operation fails.
+
+### Service Functions
+
+- return_order()
+- return_stock()
+
+### HTTP Responses
+
+| Status | Description |
+| --- | --- |
+| 200 | Return confirmed successfully |
+| 400 | Invalid status or duplicate return |
+| 401 | Authentication required |
+| 403 | Insufficient permissions |
+| 404 | Order missing or belongs to another warehouse |
+
+### Automated Testing
+
+24 automated tests cover inventory restoration,
+authorization, warehouse isolation, duplicate prevention,
+multiple products, rollback and concurrent returns.
+
+Test file: tests/test_warehouse_return.py
+
 ## Future Improvements
 
 - Dispatch inventory management.
 - Delivery tracking.
 - Failed delivery handling.
-- Returned inventory management.
+--Partial warehouse returns.
+- Damaged goods management.
+- Returned product quality inspection records.
 - GPS-based warehouse selection.
 - Split-order fulfillment.
