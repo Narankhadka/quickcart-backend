@@ -1,11 +1,13 @@
 import pytest
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.accounts.models import User
 
 REGISTER_URL = "/api/v1/auth/register/"
-LOGIN_URL = "/api/v1/auth/token/"
+LOGIN_URL = "/api/v1/auth/login/"
+LOGOUT_URL = "/api/v1/auth/logout/"
 REFRESH_URL = "/api/v1/auth/token/refresh/"
 
 PASSWORD = "QuickCart@2026Test"
@@ -322,7 +324,7 @@ def test_access_token_lifetime(customer):
 
     lifetime = access["exp"] - access["iat"]
 
-    assert lifetime == 30 * 60
+    assert lifetime == 5 * 60
 
 
 # ==========================================
@@ -375,3 +377,169 @@ def test_refresh_throttling(client, customer):
     # The original IP can still log in.
     credentials = {"email": customer.email, "password": PASSWORD}
     assert client.post(LOGIN_URL, credentials, format="json").status_code == 200
+
+
+def test_refresh_token_lifetime(customer):
+    refresh = RefreshToken.for_user(customer)
+
+    lifetime = refresh["exp"] - refresh["iat"]
+
+    assert lifetime == 24 * 60 * 60
+
+
+# ==========================================
+# JWT LOGOUT TESTS
+# ==========================================
+
+
+def logout(client, access, refresh):
+    return client.post(
+        LOGOUT_URL,
+        {"refresh": refresh},
+        format="json",
+        HTTP_AUTHORIZATION=f"Bearer {access}",
+    )
+
+
+def test_logout_two_devices(client, customer):
+    data = {
+        "email": customer.email,
+        "password": PASSWORD,
+    }
+
+    # Simulate two separate device logins.
+    phone = client.post(LOGIN_URL, data, format="json").json()
+    laptop = client.post(LOGIN_URL, data, format="json").json()
+
+    assert phone["refresh"] != laptop["refresh"]
+
+    # Logout from the phone.
+    response = logout(
+        client,
+        phone["access"],
+        phone["refresh"],
+    )
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+    # Repeated logout must not create duplicate records.
+    assert (
+        logout(
+            client,
+            phone["access"],
+            phone["refresh"],
+        ).status_code
+        == 400
+    )
+
+    assert BlacklistedToken.objects.count() == 1
+
+    # The laptop refresh token must remain valid.
+    for device, expected in [(phone, 401), (laptop, 200)]:
+        body = {"refresh": device["refresh"]}
+
+        assert (
+            client.post(
+                REFRESH_URL,
+                body,
+                format="json",
+            ).status_code
+            == expected
+        )
+
+    # V1 keeps existing access tokens valid until expiry.
+    header = "Bearer " + phone["access"]
+
+    assert (
+        client.get(
+            "/api/v1/cart/",
+            HTTP_AUTHORIZATION=header,
+        ).status_code
+        == 200
+    )
+
+
+def test_logout_wrong_owner(client, customer):
+    other = User.objects.create_user("other@example.com")
+
+    refresh = str(RefreshToken.for_user(other))
+    access = AccessToken.for_user(customer)
+
+    # A customer cannot revoke another customer's token.
+    assert logout(client, access, refresh).status_code == 400
+
+    assert not BlacklistedToken.objects.exists()
+
+    # The original owner's token must still work.
+    assert (
+        client.post(
+            REFRESH_URL,
+            {"refresh": refresh},
+            format="json",
+        ).status_code
+        == 200
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["missing", "invalid", "expired", "inactive"],
+)
+def test_logout_authentication(client, customer, case):
+    refresh = RefreshToken.for_user(customer)
+    access = refresh.access_token
+
+    if case == "expired":
+        access["exp"] = 0
+
+    if case == "inactive":
+        customer.is_active = False
+        customer.save(update_fields=["is_active"])
+
+    if case == "missing":
+        response = client.post(
+            LOGOUT_URL,
+            {"refresh": str(refresh)},
+            format="json",
+        )
+    else:
+        response = logout(
+            client,
+            "bad" if case == "invalid" else access,
+            str(refresh),
+        )
+
+    assert response.status_code == 401
+    assert not BlacklistedToken.objects.exists()
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["missing", "blank", "null", "invalid", "access", "expired"],
+)
+def test_logout_bad_refresh(client, customer, case):
+    refresh = RefreshToken.for_user(customer)
+    access = refresh.access_token
+
+    # Simulate an expired refresh token.
+    refresh["exp"] = 0
+
+    bodies = {
+        "missing": {},
+        "blank": {"refresh": " "},
+        "null": {"refresh": None},
+        "invalid": {"refresh": "bad"},
+        "access": {"refresh": str(access)},
+        "expired": {"refresh": str(refresh)},
+    }
+
+    response = client.post(
+        LOGOUT_URL,
+        bodies[case],
+        format="json",
+        HTTP_AUTHORIZATION=f"Bearer {access}",
+    )
+
+    assert response.status_code == 400
+    assert not BlacklistedToken.objects.exists()
