@@ -30,6 +30,7 @@ from .services import (
     fail_delivery,
     mark_order_as_ready,
     place_order,
+    return_order,
     start_preparing_order,
 )
 
@@ -208,6 +209,25 @@ class WarehouseOrderViewSet(
                 packer=request.user,
                 order_id=pk,
                 rider_id=serializer.validated_data["rider_id"],
+            )
+        except OrderNotFoundError as error:
+            raise NotFound(str(error)) from error
+        except OrderError as error:
+            raise ValidationError(str(error)) from error
+
+        return Response(WarehouseOrderSerializer(order).data)
+
+    @extend_schema(
+        summary="Confirm warehouse return of a failed delivery",
+        request=None,
+        responses={200: WarehouseOrderSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="return")
+    def confirm_return(self, request, pk=None):
+        try:
+            order = return_order(
+                packer=request.user,
+                order_id=pk,
             )
         except OrderNotFoundError as error:
             raise NotFound(str(error)) from error

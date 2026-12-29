@@ -103,3 +103,26 @@ def dispatch_stock(*, inventory, quantity, user):
         created_by=user,
     )
     return inventory
+
+
+@transaction.atomic
+def return_stock(*, inventory, quantity, user):
+    if quantity <= 0:
+        raise ValueError("Quantity must be greater than zero.")
+
+    # lock the inventory row to prevent concurrent updates.
+
+    inventory = Inventory.objects.select_for_update().get(
+        pk=inventory.pk,
+    )
+    # Return goods become available for sale again
+    inventory.available += quantity
+    inventory.save(update_fields=["available"])
+
+    StockMovement.objects.create(
+        inventory=inventory,
+        type=StockMovement.Type.RETURNED,
+        quantity=quantity,
+        created_by=user,
+    )
+    return inventory

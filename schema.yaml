@@ -725,6 +725,28 @@ paths:
               schema:
                 $ref: '#/components/schemas/WarehouseOrder'
           description: ''
+  /api/v1/warehouse/orders/{id}/return/:
+    post:
+      operationId: v1_warehouse_orders_return_create
+      summary: Confirm warehouse return of a failed delivery
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          pattern: ^[0-9]+$
+        required: true
+      tags:
+      - Warehouse Orders
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarehouseOrder'
+          description: ''
   /api/v1/warehouses/{warehouse_id}/stock/:
     post:
       operationId: v1_warehouses_stock_create
