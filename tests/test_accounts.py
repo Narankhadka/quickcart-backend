@@ -10,6 +10,12 @@ REFRESH_URL = "/api/v1/auth/token/refresh/"
 
 PASSWORD = "QuickCart@2026Test"
 
+LOGIN_EMAILS = [
+    "customer@example.com",
+    "CUSTOMER@EXAMPLE.COM",
+    "Customer@Example.Com",
+]
+
 
 # ==========================================
 # REGISTRATION TESTS
@@ -166,13 +172,12 @@ def test_register_missing_email(client):
 # ==========================================
 # JWT LOGIN TESTS
 # ==========================================
-
-
-def test_login_success(client, customer):
+@pytest.mark.parametrize("email", LOGIN_EMAILS)
+def test_login_success(client, customer, email):
     response = client.post(
         LOGIN_URL,
         {
-            "email": customer.email,
+            "email": email,
             "password": PASSWORD,
         },
         format="json",
@@ -189,11 +194,12 @@ def test_login_success(client, customer):
     assert str(refresh["user_id"]) == str(customer.id)
 
 
-def test_login_wrong_password(client, customer):
+@pytest.mark.parametrize("email", LOGIN_EMAILS)
+def test_login_wrong_password(client, customer, email):
     response = client.post(
         LOGIN_URL,
         {
-            "email": customer.email,
+            "email": email,
             "password": "wrongpassword",
         },
         format="json",
@@ -218,14 +224,15 @@ def test_login_nonexistent_user(client):
     assert response.status_code == 401
 
 
-def test_inactive_user_cannot_login(client, customer):
+@pytest.mark.parametrize("email", LOGIN_EMAILS)
+def test_inactive_user_cannot_login(client, customer, email):
     customer.is_active = False
     customer.save(update_fields=["is_active"])
 
     response = client.post(
         LOGIN_URL,
         {
-            "email": customer.email,
+            "email": email,
             "password": PASSWORD,
         },
         format="json",
