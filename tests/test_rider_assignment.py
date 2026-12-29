@@ -321,7 +321,7 @@ def test_cannot_reassign(api, order, rider, warehouse):
 
 @pytest.mark.parametrize(
     "status",
-    ["ready", "out_for_delivery", "delivered"],
+    ["ready", "out_for_delivery", "delivery_failed", "delivered", "returned"],
 )
 def test_availability(api, order, rider, make_ready, status):
     first = make_ready("other")
@@ -338,7 +338,7 @@ def test_availability(api, order, rider, make_ready, status):
 
     order.refresh_from_db()
 
-    if status == "delivered":
+    if status in {"delivered", "returned"}:
         assert response.status_code == 200
         assert order.rider_id == rider.pk
 

@@ -207,8 +207,9 @@ def _get_locked_warehouse_order(*, packer, order_id):
     return order
 
 
-def _change_order_status(*, order, new_status, user):
+def _change_order_status(*, order, new_status, user, failure_reason=""):
     previous_status = order.status
+
     order.status = new_status
     order.save(update_fields=["status", "updated_at"])
 
@@ -217,6 +218,7 @@ def _change_order_status(*, order, new_status, user):
         from_status=previous_status,
         to_status=new_status,
         changed_by=user,
+        failure_reason=failure_reason,
     )
     return order
 
@@ -256,6 +258,8 @@ def _is_rider_busy(*, rider):
         status__in=[
             Order.Status.READY,
             Order.Status.OUT_FOR_DELIVERY,
+            # RIDER still holds the goods until warehouse return.
+            Order.Status.DELIVERY_FAILED,
         ],
     ).exists()
 
@@ -358,4 +362,37 @@ def delivery_order(*, rider, order_id):
         order=order,
         new_status=Order.Status.DELIVERED,
         user=rider,
+    )
+
+
+@transaction.atomic
+def fail_delivery(*, rider, order_id, failure_reason):
+    if rider.role != User.Role.RIDER or not rider.is_active:
+        raise OrderError("Only active riders can report a failed delivery.")
+
+    valid_reasons = OrderStatusHistory.FailureReason.values
+
+    if failure_reason not in valid_reasons:
+        raise OrderError("Invalid failure reason.")
+
+    order = (
+        Order.objects.select_for_update()
+        .filter(
+            id=order_id,
+            rider=rider,
+        )
+        .first()
+    )
+
+    if order is None:
+        raise OrderNotFoundError("Order not found.")
+
+    if order.status != Order.Status.OUT_FOR_DELIVERY:
+        raise OrderError("Order is not out for delivery.")
+
+    return _change_order_status(
+        order=order,
+        new_status=Order.Status.DELIVERY_FAILED,
+        user=rider,
+        failure_reason=failure_reason,
     )

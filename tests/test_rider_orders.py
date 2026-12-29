@@ -52,7 +52,7 @@ def detail(order):
 
 @pytest.mark.parametrize(
     "status",
-    ["ready", "out_for_delivery"],
+    ["ready", "out_for_delivery", "delivery_failed"],
 )
 def test_visible_order(api, order, status):
     order.status = status
@@ -166,7 +166,6 @@ def test_other_or_unassigned(api, order, assigned):
         "preparing",
         "delivered",
         "cancelled",
-        "delivery_failed",
         "returned",
     ],
 )
