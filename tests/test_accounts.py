@@ -352,3 +352,26 @@ def test_login_throttling(client, customer):
     )
 
     assert response.status_code == 429
+
+
+def test_refresh_throttling(client, customer):
+    data = {"refresh": str(RefreshToken.for_user(customer))}
+
+    # Allow the first 30 refresh requests.
+    for _ in range(30):
+        response = client.post(REFRESH_URL, data, format="json")
+        assert response.status_code == 200
+        assert "access" in response.data
+
+    # Block the 31st request.
+    blocked = client.post(REFRESH_URL, data, format="json")
+    assert blocked.status_code == 429
+    assert int(blocked["Retry-After"]) > 0
+
+    # A different IP has its own refresh limit.
+    other = client.post(REFRESH_URL, data, format="json", REMOTE_ADDR="192.0.2.10")
+    assert other.status_code == 200
+
+    # The original IP can still log in.
+    credentials = {"email": customer.email, "password": PASSWORD}
+    assert client.post(LOGIN_URL, credentials, format="json").status_code == 200

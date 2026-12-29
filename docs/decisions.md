@@ -31,6 +31,12 @@ This document records the architectural and technical decisions made during the 
 - Implemented case-insensitive email login using a custom
   SimpleJWT serializer.
 - Preserved password case sensitivity and inactive account restrictions.
+- Implemented dedicated JWT refresh throttling using
+  Django REST Framework's ScopedRateThrottle.
+- Limited refresh requests to 30 per minute per IP address.
+- Maintained independent throttle scopes for authentication
+  and token refresh.
+- Return HTTP 429 with a Retry-After header when throttled.
 
 ## 4. Catalog Management
 
@@ -534,7 +540,7 @@ to reduce deadlock risk.
 
 | Module | Tests |
 | --- | ---: |
-| Authentication | 26 |
+| Authentication | 27 |
 | Catalog | 42 |
 | Permissions | 5 |
 | Inventory Models | 19 |
@@ -549,7 +555,7 @@ to reduce deadlock risk.
 | Delivery Confirmation | 19 |
 | Failed Delivery | 30 |
 | Warehouse Return | 24 |
-| **Total** | **397** |
+| **Total** | **398** |
 
 ### Latest Verification
 

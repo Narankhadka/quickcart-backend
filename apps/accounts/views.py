@@ -31,4 +31,4 @@ class LoginApi(TokenObtainPairView):
     summary="Refresh access tokens",
 )
 class RefreshApi(TokenRefreshView):
-    pass
+    throttle_scope = "token_refresh"
