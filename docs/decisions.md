@@ -26,7 +26,6 @@ This document records the architectural and technical decisions made during the 
 - Prevented users from assigning privileged roles during public registration.
 - Selected SimpleJWT for token-based authentication.
 - Configured access and refresh tokens.
-- Set the access token lifetime to 30 minutes.
 - Implemented scoped authentication rate limiting of 10 requests per minute.
 - Implemented case-insensitive email login using a custom
   SimpleJWT serializer.
@@ -37,6 +36,30 @@ This document records the architectural and technical decisions made during the 
 - Maintained independent throttle scopes for authentication
   and token refresh.
 - Return HTTP 429 with a Retry-After header when throttled.
+
+### JWT Logout and Token Revocation
+
+- Implemented authenticated logout using SimpleJWT token blacklisting.
+- Set access token lifetime to 5 minutes.
+- Set refresh token lifetime to 24 hours.
+- Validate refresh token ownership before revocation.
+- Preserve independent refresh tokens across multiple devices.
+- Return HTTP 204 after successful logout.
+
+### Authentication Endpoints
+
+- POST /api/v1/auth/register/
+- POST /api/v1/auth/login/
+- POST /api/v1/auth/token/refresh/
+- POST /api/v1/auth/logout/
+
+### V1 Security Limitations
+
+Existing access tokens remain valid until expiration
+after logout.
+
+Immediate session revocation and logout from all
+devices are planned for V2.
 
 ## 4. Catalog Management
 
@@ -540,7 +563,7 @@ to reduce deadlock risk.
 
 | Module | Tests |
 | --- | ---: |
-| Authentication | 27 |
+| Authentication | 40 |
 | Catalog | 42 |
 | Permissions | 5 |
 | Inventory Models | 19 |
@@ -555,7 +578,7 @@ to reduce deadlock risk.
 | Delivery Confirmation | 19 |
 | Failed Delivery | 30 |
 | Warehouse Return | 24 |
-| **Total** | **398** |
+| **Total** | **411** |
 
 ### Latest Verification
 

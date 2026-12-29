@@ -31,3 +31,7 @@ class LoginSerializer(TokenObtainPairSerializer):
 
     def validate_email(self, value):
         return value.lower()
+
+
+class LogoutSerializer(serializers.Serializer):
+    refresh = serializers.CharField(write_only=True)
