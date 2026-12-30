@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Prefetch
 
 from apps.accounts.models import User
 from apps.cart.models import Cart
@@ -30,18 +31,32 @@ def select_warehouse(*, area, cart_items):
     if not required_quantities:
         raise OrderError("Cart is empty.")
 
-    warehouses = Warehouse.objects.filter(
-        area__iexact=area.strip(),
-        is_active=True,
-    ).order_by("id")
+    # Fetch only the products required by the cart.
+    inventory_queryset = Inventory.objects.filter(
+        product_id__in=required_quantities.keys(),
+    )
+
+    # Fetch inventory for all candidate warehouses in one query.
+    warehouses = (
+        Warehouse.objects.filter(
+            area__iexact=area.strip(),
+            is_active=True,
+        )
+        .order_by("id")
+        .prefetch_related(
+            Prefetch(
+                "inventory_set",
+                queryset=inventory_queryset,
+                to_attr="available_inventory",
+            )
+        )
+    )
 
     for warehouse in warehouses:
-        available_stock = dict(
-            Inventory.objects.filter(
-                warehouse=warehouse,
-                product_id__in=required_quantities.keys(),
-            ).values_list("product_id", "available")
-        )
+        # Use prefetched data without additional database queries.
+        available_stock = {
+            inventory.product_id: inventory.available for inventory in warehouse.available_inventory
+        }
 
         if all(
             available_stock.get(product_id, 0) >= quantity
