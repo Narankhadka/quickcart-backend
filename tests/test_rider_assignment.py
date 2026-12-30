@@ -455,3 +455,96 @@ def test_concurrent_assignment(
     assigned = Order.objects.filter(rider__isnull=False).values_list("pk", "rider_id")
 
     assert list(assigned) == [(winner["id"], winner["rider_id"])]
+
+
+def edit_rider(admin_client, rider, warehouse, email=None):
+    return admin_client.post(
+        reverse("admin:accounts_user_change", args=[rider.pk]),
+        {
+            "email": email or rider.email,
+            "role": "rider",
+            "warehouse": warehouse.pk,
+            "is_active": "on",
+            "_save": "Save",
+        },
+    )
+
+
+@pytest.mark.parametrize("status", ["ready", "out_for_delivery", "delivery_failed"])
+def test_block_busy_transfer(admin_client, rider, order, status):
+    order.rider = rider
+    order.status = status
+    order.save()
+
+    other = Warehouse.objects.create(name="West", area="Thimi")
+
+    response = edit_rider(admin_client, rider, other)
+
+    assert response.status_code == 200
+    assert "warehouse" in response.context["adminform"].form.errors
+
+    rider.refresh_from_db()
+    order.refresh_from_db()
+
+    assert rider.warehouse_id == order.warehouse_id
+    assert (order.rider_id, order.status) == (rider.pk, status)
+
+
+@pytest.mark.parametrize("status", [None, "delivered", "returned"])
+def test_allow_free_transfer(admin_client, rider, order, status):
+    if status:
+        order.rider = rider
+        order.status = status
+        order.save()
+
+    other = Warehouse.objects.create(name="West", area="Thimi")
+
+    assert edit_rider(admin_client, rider, other).status_code == 302
+
+    rider.refresh_from_db()
+    assert rider.warehouse_id == other.pk
+
+
+def test_busy_email_change(admin_client, rider, order):
+    order.rider = rider
+    order.save()
+
+    response = edit_rider(admin_client, rider, rider.warehouse, "new@example.com")
+
+    assert response.status_code == 302
+
+    rider.refresh_from_db()
+    assert rider.email == "new@example.com"
+    assert rider.warehouse_id == order.warehouse_id
+
+
+@pytest.mark.django_db(transaction=True)
+def test_transfer_vs_assignment(admin_client, api, rider, order):
+    other = Warehouse.objects.create(name="West", area="Thimi")
+    start = Barrier(2)
+
+    def assign():
+        try:
+            start.wait(timeout=10)
+            return api.post(url(order), {"rider_id": rider.pk}, format="json")
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(assign)
+        start.wait(timeout=10)
+
+        transfer = edit_rider(admin_client, rider, other)
+        assignment = pending.result(timeout=15)
+
+    rider.refresh_from_db()
+    order.refresh_from_db()
+
+    # Only one operation may succeed.
+    if assignment.status_code == 200:
+        assert transfer.status_code == 200
+        assert "warehouse" in transfer.context["adminform"].form.errors
+        assert (order.rider_id, rider.warehouse_id) == (rider.pk, order.warehouse_id)
+    else:
+        assert (assignment.status_code, transfer.status_code) == (400, 302)
+        assert (order.rider_id, rider.warehouse_id) == (None, other.pk)

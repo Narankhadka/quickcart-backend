@@ -349,11 +349,26 @@ even when multiple warehouses serve the same area.
 
 A rider can have only one active order at a time.
 
-Availability is derived from orders with READY or
-OUT_FOR_DELIVERY status.
+A rider is considered busy when assigned to an order
+with any of the following statuses:
 
-A separate is_busy database field is avoided to prevent
-duplicated state and synchronization issues.
+- READY
+- OUT_FOR_DELIVERY
+- DELIVERY_FAILED
+
+Availability is calculated dynamically using the
+is_rider_busy() function.
+
+### Rider Warehouse Transfer Protection
+
+- Prevent warehouse transfers while a rider has an active order.
+- Allow transfers after successful delivery or warehouse return.
+- Allow transfers when no active orders exist.
+- Allow unrelated profile updates.
+- Validate warehouse changes through Django Admin forms.
+- Use select_for_update() to prevent race conditions
+  between rider assignment and warehouse transfer.
+- Reuse the existing rider availability logic.
 
 ### Assignment and Dispatch
 
@@ -602,17 +617,17 @@ to reduce deadlock risk.
 | Cart Management | 41 |
 | Order and Checkout | 66 |
 | Warehouse Order Management | 19 |
-| Rider Assignment | 37 |
+| Rider Assignment | 45 |
 | Rider Order Management | 17 |
 | Order Dispatch | 22 |
 | Delivery Confirmation | 19 |
 | Failed Delivery | 30 |
 | Warehouse Return | 24 |
-| **Total** | **419** |
+| **Total** | **427** |
 
 ### Latest Verification
 
-- All 419 automated tests passed locally.
+-	All 427 automated tests passed locally.
 - Password similarity validation verified.
 - Password complexity requirements verified.
 - Invalid registration attempts do not create user accounts.
