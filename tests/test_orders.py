@@ -591,3 +591,43 @@ def test_simultaneous_different_keys_share_one_cart(customer, stock):
     assert not Cart.objects.get().items.exists()
     assert balances() == [(18, 2), (12, 3)]
     assert movements("reserved").count() == 2
+
+
+@pytest.mark.parametrize("warehouse_count", [2, 10])
+def test_warehouse_selection_query_count(
+    populated_cart,
+    product,
+    second_product,
+    django_assert_num_queries,
+    warehouse_count,
+):
+    # Create warehouses without sufficient stock.
+    for i in range(warehouse_count - 1):
+        Warehouse.objects.create(
+            name=f"Warehouse {i}",
+            area="Thimi",
+        )
+
+    # Only the last warehouse can fulfill the order.
+    warehouse = Warehouse.objects.create(
+        name="Final Warehouse",
+        area="Thimi",
+    )
+
+    for item in [product, second_product]:
+        Inventory.objects.create(
+            warehouse=warehouse,
+            product=item,
+            available=100,
+        )
+
+    cart_items = list(populated_cart.items.all())
+
+    # Query count must remain constant.
+    with django_assert_num_queries(2):
+        selected = services.select_warehouse(
+            area="Thimi",
+            cart_items=cart_items,
+        )
+
+    assert selected == warehouse
