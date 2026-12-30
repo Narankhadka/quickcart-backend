@@ -615,6 +615,19 @@ to reduce deadlock risk.
 - Added automated tests for pagination, navigation,
   invalid pages and data isolation.
 
+  ### Checkout Query Optimization
+
+- Identified an N+1 query problem during warehouse selection.
+- Replaced per-warehouse queries with Django Prefetch.
+- Used in-memory dictionaries for stock availability checks.
+- Preserved deterministic warehouse selection and row locking.
+- Reduced warehouse selection from 11 queries to 2 when
+  checking 10 warehouses before finding sufficient stock.
+- Added regression tests to prevent query count increases.
+
+The optimization trades additional memory usage for fewer
+database round trips.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -626,7 +639,7 @@ to reduce deadlock risk.
 | Stock Management | 23 |
 | Seed Demo Data | 7 |
 | Cart Management | 41 |
-| Order and Checkout | 66 |
+| Order and Checkout | 68 |
 | Warehouse Order Management | 19 |
 | Rider Assignment | 45 |
 | Rider Order Management | 17 |
@@ -636,12 +649,12 @@ to reduce deadlock risk.
 | Warehouse Return | 24 |
 | Production Settings | 6 |
 | Order Pagination | 2 |
-| **Total** | **435** |
+| **Total** | **437** |
 
 ### Latest Verification
 
-- All 433 automated tests passed locally.
-- All six production settings tests passed.
+- All 437 automated tests passed locally.
+- Warehouse selection query count regression tests passed.
 - Production security settings verified.
 - Static file collection verified.
 - Password similarity validation verified.
