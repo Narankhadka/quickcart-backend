@@ -1,6 +1,13 @@
+from datetime import timedelta
+
 import pytest
+from django.core.management import call_command
+from django.utils import timezone
 from rest_framework_simplejwt.authentication import JWTAuthentication
-from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
+from rest_framework_simplejwt.token_blacklist.models import (
+    BlacklistedToken,
+    OutstandingToken,
+)
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
 from apps.accounts.models import User
@@ -365,6 +372,8 @@ def test_refresh_throttling(client, customer):
         assert response.status_code == 200
         assert "access" in response.data
 
+        # Use the newly rotated refresh token for the next request.
+        data["refresh"] = response.data["refresh"]
     # Block the 31st request.
     blocked = client.post(REFRESH_URL, data, format="json")
     assert blocked.status_code == 429
@@ -543,3 +552,67 @@ def test_logout_bad_refresh(client, customer, case):
 
     assert response.status_code == 400
     assert not BlacklistedToken.objects.exists()
+
+
+def test_refresh_rotation(client, customer):
+    old = str(RefreshToken.for_user(customer))
+
+    response = client.post(
+        REFRESH_URL,
+        {"refresh": old},
+        format="json",
+    )
+
+    assert response.status_code == 200
+
+    new = response.data["refresh"]
+
+    assert new != old
+
+    # Old refresh token must be rejected.
+    assert (
+        client.post(
+            REFRESH_URL,
+            {"refresh": old},
+            format="json",
+        ).status_code
+        == 401
+    )
+
+    # Newly issued refresh token must work.
+    assert (
+        client.post(
+            REFRESH_URL,
+            {"refresh": new},
+            format="json",
+        ).status_code
+        == 200
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("blacklisted", [True, False])
+def test_expired_token_cleanup(customer, blacklisted):
+    expired_token = RefreshToken.for_user(customer)
+    valid_token = RefreshToken.for_user(customer)
+
+    if blacklisted:
+        expired_token.blacklist()
+        valid_token.blacklist()
+
+    expired = OutstandingToken.objects.get(jti=expired_token["jti"])
+    valid = OutstandingToken.objects.get(jti=valid_token["jti"])
+
+    # Simulate an expired database record without waiting 24 hours.
+    expired.expires_at = timezone.now() - timedelta(days=1)
+    expired.save(update_fields=["expires_at"])
+
+    call_command("flushexpiredtokens")
+
+    # Expired records must be removed.
+    assert not OutstandingToken.objects.filter(pk=expired.pk).exists()
+    assert not BlacklistedToken.objects.filter(token_id=expired.pk).exists()
+
+    # Unexpired records must remain unchanged.
+    assert OutstandingToken.objects.filter(pk=valid.pk).exists()
+    assert BlacklistedToken.objects.filter(token_id=valid.pk).exists() == blacklisted
