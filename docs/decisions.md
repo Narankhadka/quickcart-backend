@@ -623,11 +623,15 @@ to reduce deadlock risk.
 | Delivery Confirmation | 19 |
 | Failed Delivery | 30 |
 | Warehouse Return | 24 |
-| **Total** | **427** |
+| Production Settings | 6 |
+| **Total** | **433** |
 
 ### Latest Verification
 
--	All 427 automated tests passed locally.
+- All 433 automated tests passed locally.
+- All six production settings tests passed.
+- Production security settings verified.
+- Static file collection verified.
 - Password similarity validation verified.
 - Password complexity requirements verified.
 - Invalid registration attempts do not create user accounts.
@@ -645,3 +649,49 @@ to reduce deadlock risk.
 - No pending model migrations detected.
 - OpenAPI schema validation completed successfully.
 - Git diff whitespace checks passed.
+
+## Production Settings and Environment Configuration
+
+### Settings Architecture
+
+Django settings are separated into environment-specific modules.
+
+| File | Responsibility |
+| --- | --- |
+| base.py | Shared application configuration |
+| development.py | Local development settings |
+| production.py | Production security settings |
+
+### Environment Selection
+
+- manage.py defaults to development settings.
+- pytest uses development settings.
+- WSGI and ASGI default to production settings.
+- DJANGO_SETTINGS_MODULE supports explicit environment selection.
+
+### Production Security
+
+- Disable DEBUG in production.
+- Require explicit allowed hosts.
+- Reject empty and unrestricted wildcard host configurations.
+- Enable HTTPS redirection.
+- Enable secure session and CSRF cookies.
+- Configure HSTS through environment variables.
+- Enable HSTS after successful HTTPS deployment.
+
+### Static Files
+
+- Configure STATIC_URL and STATIC_ROOT.
+- Collect static assets using collectstatic.
+- Exclude generated static files from version control.
+
+### Environment Variables
+
+- Store sensitive configuration outside source control.
+- Provide .env.example as a configuration template.
+- Exclude .env from Git.
+
+### Automated Testing
+
+Six automated tests cover production security settings,
+invalid host configurations and configurable HSTS duration.
