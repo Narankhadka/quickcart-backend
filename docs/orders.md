@@ -695,10 +695,24 @@ No additional stock movement is created.
 
 ### Rider Availability
 
-Delivered orders are excluded from active deliveries.
+A rider is considered busy when assigned to an order
+with any of the following statuses:
 
-The rider becomes available for another assignment
-when no other active orders remain.
+- READY
+- OUT_FOR_DELIVERY
+- DELIVERY_FAILED
+
+Availability is calculated dynamically from existing orders.
+
+### Warehouse Transfer Restrictions
+
+Administrators cannot transfer riders with active orders
+to another warehouse through Django Admin.
+
+Riders must complete delivery or return failed deliveries
+before a warehouse transfer is permitted.
+
+Unrelated profile updates remain allowed.
 
 ### Transaction Safety
 

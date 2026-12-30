@@ -12,9 +12,9 @@ from apps.inventory.services import return_stock
 from apps.orders.models import Order, OrderStatusHistory
 from apps.orders.services import (
     OrderError,
-    _is_rider_busy,
     dispatch_order,
     fail_delivery,
+    is_rider_busy,
     return_order,
 )
 
@@ -107,7 +107,7 @@ def check_state(order, receiver=None):
     # Preserve rider information for historical records.
     assert order.rider_id == rider.pk
 
-    assert _is_rider_busy(rider=rider) == (receiver is None)
+    assert is_rider_busy(rider=rider) == (receiver is None)
 
     assert order.status == ("returned" if receiver else "delivery_failed")
 

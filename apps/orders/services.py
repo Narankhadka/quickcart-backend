@@ -253,7 +253,7 @@ def mark_order_as_ready(*, packer, order_id):
     )
 
 
-def _is_rider_busy(*, rider):
+def is_rider_busy(*, rider):
     return Order.objects.filter(
         rider=rider,
         status__in=[
@@ -287,7 +287,7 @@ def assign_rider(*, packer, order_id, rider_id):
     if rider is None:
         raise OrderError("Invalid or unavailable rider.")
 
-    if _is_rider_busy(rider=rider):
+    if is_rider_busy(rider=rider):
         raise OrderError("Rider is already busy.")
 
     order.rider = rider
