@@ -302,14 +302,10 @@ def test_new_key_creates_new_order_after_refill(customer_client, order, product,
     assert result.data["id"] != order.pk
     assert result.data["total"] == "150.50"
     assert balances() == [(17, 3), (12, 3)]
-    assert [
-    row["id"]
-    for row in customer_client.get(reverse("orders-list")).json()["results"]
-] == [
-    result.data["id"],
-    order.pk,
-]
-
+    assert [row["id"] for row in customer_client.get(reverse("orders-list")).json()["results"]] == [
+        result.data["id"],
+        order.pk,
+    ]
 
 
 # Request validation and permissions
