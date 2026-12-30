@@ -8,8 +8,6 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from .serializers import LoginSerializer, LogoutSerializer, RegisterSerializer
 from .services import LogoutError, logout_user
 
-# Create your views here.
-
 
 @extend_schema(
     tags=["Authentication"],
@@ -32,7 +30,13 @@ class LoginApi(TokenObtainPairView):
 
 @extend_schema(
     tags=["Authentication"],
-    summary="Refresh access tokens",
+    summary="Refresh and rotate JWT tokens",
+    description=(
+        "Returns a new access token and a new refresh token. "
+        "The previously used refresh token is blacklisted "
+        "and cannot be reused. Clients must replace their "
+        "stored refresh token after every successful request."
+    ),
 )
 class RefreshApi(TokenRefreshView):
     throttle_scope = "token_refresh"

@@ -46,6 +46,21 @@ This document records the architectural and technical decisions made during the 
 - Preserve independent refresh tokens across multiple devices.
 - Return HTTP 204 after successful logout.
 
+### JWT Refresh Token Rotation
+
+- Enable refresh token rotation on every successful refresh request.
+- Return both a new access token and a new refresh token.
+- Blacklist the previously used refresh token after rotation.
+- Reject previously rotated refresh tokens with HTTP 401.
+- Require clients to replace their stored refresh token
+  after every successful refresh request.
+- Preserve independent refresh tokens across multiple devices.
+- Maintain the existing refresh rate limit of 30 requests
+  per minute per IP address.
+- Remove expired token records using the SimpleJWT
+  flushexpiredtokens management command.
+- Schedule daily expired token cleanup in production.
+
 ### Authentication Endpoints
 
 - POST /api/v1/auth/register/
@@ -563,7 +578,7 @@ to reduce deadlock risk.
 
 | Module | Tests |
 | --- | ---: |
-| Authentication | 40 |
+| Authentication | 41 |
 | Catalog | 42 |
 | Permissions | 5 |
 | Inventory Models | 19 |
@@ -582,7 +597,11 @@ to reduce deadlock risk.
 
 ### Latest Verification
 
-- All 391 automated tests passed locally.
+- All 412 automated tests passed locally.
+- JWT refresh token rotation and blacklisting verified.
+- Previously rotated refresh token rejection verified.
+- Refresh token throttling verified with token rotation.
+- Expired token cleanup command executed successfully.
 - All 24 warehouse return tests passed.
 - All 30 failed delivery tests passed.
 - Concurrent warehouse return tests passed.

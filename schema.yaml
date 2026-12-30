@@ -86,10 +86,10 @@ paths:
   /api/v1/auth/token/refresh/:
     post:
       operationId: v1_auth_token_refresh_create
-      description: |-
-        Takes a refresh type JSON web token and returns an access type JSON web
-        token if the refresh token is valid.
-      summary: Refresh access tokens
+      description: Returns a new access token and a new refresh token. The previously
+        used refresh token is blacklisted and cannot be reused. Clients must replace
+        their stored refresh token after every successful request.
+      summary: Refresh and rotate JWT tokens
       tags:
       - Authentication
       requestBody:
@@ -1258,7 +1258,6 @@ components:
           readOnly: true
         refresh:
           type: string
-          writeOnly: true
       required:
       - access
       - refresh
