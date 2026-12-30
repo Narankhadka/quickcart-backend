@@ -4,6 +4,7 @@ import pytest
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
+from django.urls import reverse
 
 from apps.accounts.models import User
 from apps.catalog.models import Category, Product
@@ -190,3 +191,56 @@ def test_stock_movement_creation(inventory):
     assert movement.created_by == admin
     assert movement.created_at is not None
     assert inventory.movements.filter(pk=movement.pk).exists()
+
+
+def test_admin_cannot_change_inventory(admin_client, inventory):
+    original_warehouse = inventory.warehouse
+
+    another_warehouse = Warehouse.objects.create(
+        name="Patan Warehouse",
+        area="Patan",
+    )
+
+    url = reverse(
+        "admin:inventory_inventory_change",
+        args=[inventory.pk],
+    )
+
+    response = admin_client.post(
+        url,
+        {
+            "warehouse": another_warehouse.pk,
+            "product": inventory.product_id,
+        },
+    )
+
+    assert response.status_code == 403
+
+    # Verify that the original warehouse remains unchanged.
+    inventory.refresh_from_db()
+    assert inventory.warehouse == original_warehouse
+
+
+def test_admin_can_create_inventory(admin_client, warehouse, product):
+    url = reverse("admin:inventory_inventory_add")
+
+    response = admin_client.post(
+        url,
+        {
+            "warehouse": warehouse.pk,
+            "product": product.pk,
+            "available": 100,
+            "reserved": 20,
+        },
+    )
+
+    assert response.status_code == 302
+
+    inventory = Inventory.objects.get(
+        warehouse=warehouse,
+        product=product,
+    )
+
+    # Ignore manually submitted stock quantities.
+    assert inventory.available == 0
+    assert inventory.reserved == 0
