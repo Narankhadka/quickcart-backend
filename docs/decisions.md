@@ -216,6 +216,18 @@ devices are planned for V2.
 - Restricted command execution to DEBUG mode.
 - Added 7 automated tests for demo data management.
 
+### Inventory Identity Protection
+
+- Prevent modification of existing inventory records through Django Admin.
+- Preserve historical relationships between inventory, order items
+  and stock movements.
+- Allow the creation of new inventory records with zero stock quantities.
+- Keep stock adjustments within dedicated inventory services.
+- Add regression tests for inventory creation and modification restrictions.
+
+Changing the product or warehouse of an existing inventory record
+could compromise historical order and stock movement integrity.
+
 ## 7. Testing and Code Quality
 
 - Selected pytest and pytest-django for automated testing.
@@ -635,7 +647,7 @@ database round trips.
 | Authentication | 48 |
 | Catalog | 42 |
 | Permissions | 5 |
-| Inventory Models | 19 |
+| Inventory Models and Admin | 21 |
 | Stock Management | 23 |
 | Seed Demo Data | 7 |
 | Cart Management | 41 |
@@ -649,11 +661,13 @@ database round trips.
 | Warehouse Return | 24 |
 | Production Settings | 6 |
 | Order Pagination | 2 |
-| **Total** | **437** |
+| **Total** | **439** |
 
 ### Latest Verification
 
-- All 437 automated tests passed locally.
+- All 439 automated tests passed locally.
+- Existing inventory modification restrictions verified.
+- Inventory creation with zero stock quantities verified.
 - Warehouse selection query count regression tests passed.
 - Production security settings verified.
 - Static file collection verified.

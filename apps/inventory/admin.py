@@ -19,6 +19,10 @@ class InventoryAdmin(admin.ModelAdmin):
     search_fields = ("product__name", "product__sku")
     readonly_fields = ("available", "reserved")
 
+    def has_change_permission(self, request, obj=None):
+        # Prevent changes that could affect existing orders and stock history.
+        return False
+
 
 @admin.register(StockMovement)
 class StockMovementAdmin(admin.ModelAdmin):
