@@ -29,4 +29,16 @@ jobs:
           python-version: "3.13"
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
-      - run: pytest
+      - name: Run Django system checks
+        run: python manage.py check
+
+      - name: Check for missing migrations
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Validate OpenAPI schema
+        run: |
+          python manage.py spectacular --file schema.yaml --validate --fail-on-warn
+          git diff --exit-code -- schema.yaml
+
+      - name: Run automated tests
+        run: python -m pytest -q
