@@ -61,7 +61,7 @@ def check_stock(released=False):
 
 def test_workflow(api, order, packer, customer):
     data = api.get(url("detail", order)).json()
-    assert api.get(reverse("warehouse-orders-list")).json() == [data]
+    assert api.get(reverse("warehouse-orders-list")).json()["results"] == [data]
     assert set(data) == {"id", "status", "rider_id", "items", "created_at", "updated_at"}
     assert data["rider_id"] is None
     assert data["items"] == [{"id": order.items.get().pk, "product_name": "Rice", "quantity": 3}]
@@ -113,7 +113,7 @@ def test_other_warehouse_same_area(api, order, packer):
     packer.warehouse = Warehouse.objects.create(name="West", area="Thimi")
     packer.save()
 
-    assert api.get(reverse("warehouse-orders-list")).json() == []
+    assert api.get(reverse("warehouse-orders-list")).json()["results"] == []
     assert api.get(url("detail", order)).status_code == 404
 
     for action in ("prepare", "ready"):
