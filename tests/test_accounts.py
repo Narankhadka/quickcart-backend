@@ -178,6 +178,45 @@ def test_register_missing_email(client):
     assert "email" in response.data
 
 
+@pytest.mark.django_db
+def test_register_rejects_password_similar_to_email(client):
+    data = {
+        "email": "shopperdemo42@example.com",
+        "password": "ShopperDemo42@",
+    }
+
+    response = client.post(REGISTER_URL, data, format="json")
+
+    assert response.status_code == 400
+    assert "password" in response.data
+    assert not User.objects.filter(email=data["email"]).exists()
+    assert "too similar" in str(response.data["password"]).lower()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "password, expected_error",
+    [
+        ("quickcart@2026", "uppercase"),
+        ("QUICKCART@2026", "lowercase"),
+        ("QuickCart@Demo", "digit"),
+        ("QuickCart2026", "special character"),
+    ],
+)
+def test_register_password_complexity(client, password, expected_error):
+    data = {
+        "email": "shopper@example.com",
+        "password": password,
+    }
+
+    response = client.post(REGISTER_URL, data, format="json")
+
+    assert response.status_code == 400
+    assert "password" in response.data
+    assert expected_error in str(response.data["password"]).lower()
+    assert not User.objects.filter(email=data["email"]).exists()
+
+
 # ==========================================
 # JWT LOGIN TESTS
 # ==========================================

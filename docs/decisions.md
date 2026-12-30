@@ -46,6 +46,21 @@ This document records the architectural and technical decisions made during the 
 - Preserve independent refresh tokens across multiple devices.
 - Return HTTP 204 after successful logout.
 
+### Password Validation Policy
+
+- Require a minimum password length of 8 characters.
+- Require at least one uppercase letter.
+- Require at least one lowercase letter.
+- Require at least one digit.
+- Require at least one ASCII special character.
+- Reject common and entirely numeric passwords.
+- Reject passwords that are too similar to the user's email.
+- Use object-level serializer validation to provide user
+  information to Django's password validators.
+- Centralize password complexity rules in a reusable
+  custom Django password validator.
+- Return field-specific HTTP 400 validation errors.
+
 ### JWT Refresh Token Rotation
 
 - Enable refresh token rotation on every successful refresh request.
@@ -578,7 +593,7 @@ to reduce deadlock risk.
 
 | Module | Tests |
 | --- | ---: |
-| Authentication | 41 |
+| Authentication | 48 |
 | Catalog | 42 |
 | Permissions | 5 |
 | Inventory Models | 19 |
@@ -593,11 +608,14 @@ to reduce deadlock risk.
 | Delivery Confirmation | 19 |
 | Failed Delivery | 30 |
 | Warehouse Return | 24 |
-| **Total** | **411** |
+| **Total** | **419** |
 
 ### Latest Verification
 
-- All 412 automated tests passed locally.
+- All 419 automated tests passed locally.
+- Password similarity validation verified.
+- Password complexity requirements verified.
+- Invalid registration attempts do not create user accounts.
 - JWT refresh token rotation and blacklisting verified.
 - Previously rotated refresh token rejection verified.
 - Refresh token throttling verified with token rotation.
