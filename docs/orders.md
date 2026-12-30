@@ -408,6 +408,42 @@ stock and order status changes are rolled back.
 - A composite warehouse and status index supports future
   warehouse order queries.
 
+  ### Warehouse Selection Optimization
+
+Previously, warehouse selection executed a separate inventory
+query for each candidate warehouse, causing an N+1 query problem.
+
+The implementation now uses Django's `Prefetch` and
+`prefetch_related()` to retrieve inventory for all candidate
+warehouses in a single additional query.
+
+### Query Comparison
+
+When only the last warehouse has sufficient stock:
+
+| Warehouses | Before | After |
+| --- | ---: | ---: |
+| 2 | 3 | 2 |
+| 10 | 11 | 2 |
+
+### Benefits
+
+- Eliminates per-warehouse inventory queries.
+- Maintains a constant query count for non-empty candidate sets.
+- Preserves warehouse selection priority.
+- Preserves transactional inventory locking and stock validation.
+
+### Trade-off
+
+Prefetching loads matching inventory records into memory
+for all candidate warehouses, even when the first warehouse
+has sufficient stock.
+
+### Regression Testing
+
+Automated tests use `django_assert_num_queries(2)` to verify
+warehouse selection with 2 and 10 candidate warehouses.
+
 ## Service Layer
 
 ### Order Services
