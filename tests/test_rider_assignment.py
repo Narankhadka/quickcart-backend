@@ -126,7 +126,7 @@ def test_assign(api, order, rider):
 
     assert list(StockMovement.objects.values_list("type", "quantity")) == [("reserved", 3)]
 
-    assert api.get(reverse("warehouse-orders-list")).json() == [response.json()]
+    assert api.get(reverse("warehouse-orders-list")).json()["results"] == [response.json()]
 
     assert api.get(reverse("warehouse-orders-detail", args=[order.pk])).json() == response.json()
 
