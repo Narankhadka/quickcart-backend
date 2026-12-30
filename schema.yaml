@@ -321,6 +321,13 @@ paths:
     get:
       operationId: v1_orders_list
       summary: List my orders
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
       tags:
       - Orders
       security:
@@ -330,9 +337,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Order'
+                $ref: '#/components/schemas/PaginatedOrderList'
           description: ''
   /api/v1/orders/{id}/:
     get:
@@ -635,6 +640,13 @@ paths:
     get:
       operationId: v1_warehouse_orders_list
       summary: List assigned warehouse orders
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: A page number within the paginated result set.
+        schema:
+          type: integer
       tags:
       - Warehouse Orders
       security:
@@ -644,9 +656,7 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/WarehouseOrder'
+                $ref: '#/components/schemas/PaginatedWarehouseOrderList'
           description: ''
   /api/v1/warehouse/orders/{id}/:
     get:
@@ -1055,6 +1065,52 @@ components:
       - product_name
       - quantity
       - unit_price
+    PaginatedOrderList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+    PaginatedWarehouseOrderList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WarehouseOrder'
     PatchedCartItemUpdate:
       type: object
       properties:

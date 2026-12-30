@@ -604,6 +604,17 @@ Row-level locking prevents duplicate returns.
 Inventory rows are processed in ascending ID order
 to reduce deadlock risk.
 
+### Order Pagination
+
+- Implemented page-number pagination using DRF PageNumberPagination.
+- Configured a fixed page size of 20 orders.
+- Applied pagination to customer and warehouse order listings.
+- Preserved existing authorization and data isolation rules.
+- Maintained deterministic ordering using descending order IDs.
+- Excluded rider order listings from pagination.
+- Added automated tests for pagination, navigation,
+  invalid pages and data isolation.
+
 ### Current Test Coverage
 
 | Module | Tests |
@@ -624,7 +635,8 @@ to reduce deadlock risk.
 | Failed Delivery | 30 |
 | Warehouse Return | 24 |
 | Production Settings | 6 |
-| **Total** | **433** |
+| Order Pagination | 2 |
+| **Total** | **435** |
 
 ### Latest Verification
 

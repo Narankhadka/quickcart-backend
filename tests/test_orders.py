@@ -275,7 +275,7 @@ def test_customer_scope(customer_client, order, other_customer, stock):
     response = checkout(customer_client)
     assert response.status_code == 201
     assert response.data["id"] != order.pk
-    assert customer_client.get(reverse("orders-list")).json() == [response.json()]
+    assert customer_client.get(reverse("orders-list")).json()["results"] == [response.json()]
     for pk in (order.pk, order.pk + 1000):
         assert customer_client.get(reverse("orders-detail", args=[pk])).status_code == 404
         assert customer_client.post(reverse("orders-cancel", args=[pk])).status_code == 404
@@ -302,7 +302,7 @@ def test_new_key_creates_new_order_after_refill(customer_client, order, product,
     assert result.data["id"] != order.pk
     assert result.data["total"] == "150.50"
     assert balances() == [(17, 3), (12, 3)]
-    assert [row["id"] for row in customer_client.get(reverse("orders-list")).json()] == [
+    assert [row["id"] for row in customer_client.get(reverse("orders-list")).json()["results"]] == [
         result.data["id"],
         order.pk,
     ]

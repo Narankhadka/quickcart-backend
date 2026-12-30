@@ -12,6 +12,7 @@ from rest_framework.views import APIView
 from apps.accounts.permissions import IsCustomer, IsRider, IsWarehousePacker
 
 from .models import Order
+from .pagination import OrderPagination
 from .serializers import (
     AssignRiderSerializer,
     CheckoutSerializer,
@@ -92,6 +93,7 @@ class OrderViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = OrderSerializer
+    pagination_class = OrderPagination
     permission_classes = [IsCustomer]
     lookup_value_regex = r"[0-9]+"
 
@@ -142,6 +144,8 @@ class WarehouseOrderViewSet(
 ):
     permission_classes = [IsWarehousePacker]
     serializer_class = WarehouseOrderSerializer
+    pagination_class = OrderPagination
+
     lookup_value_regex = r"[0-9]+"
 
     def get_queryset(self):
