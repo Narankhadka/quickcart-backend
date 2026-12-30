@@ -77,6 +77,42 @@ Maintains an audit history of order status transitions.
 
 The customer endpoints listed above require authenticated customer access
 
+## Order Pagination
+
+Customer and warehouse order listing APIs use page-number pagination.
+
+### Supported Endpoints
+
+- GET /api/v1/orders/
+- GET /api/v1/warehouse/orders/
+
+### Pagination Rules
+
+- Each page contains a maximum of 20 orders.
+- Orders are sorted by descending ID.
+- Invalid page numbers return HTTP 404.
+- Customer and warehouse data isolation is preserved.
+
+### Response Structure
+
+- `count` — Total number of accessible orders.
+- `next` — URL of the next page.
+- `previous` — URL of the previous page.
+- `results` — Orders belonging to the current page.
+
+### Example Request
+
+GET /api/v1/orders/?page=2
+
+### Design Decision
+
+Pagination reduces response size and memory usage as order
+volume increases.
+
+Rider order listings remain unpaginated because riders are
+restricted to one active delivery at a time.
+
+
 ## Checkout API
 
 ### Request
