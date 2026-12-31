@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Prefetch
 
 from apps.accounts.models import User
@@ -67,6 +67,20 @@ def select_warehouse(*, area, cart_items):
     raise OrderError("No suitable warehouse found for your order.")
 
 
+def _check_warehouse_active(warehouse):
+    # Allow concurrent checkouts while preventing warehouse deactivation.
+    table = connection.ops.quote_name(Warehouse._meta.db_table)
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT id FROM {table} WHERE id = %s AND is_active FOR SHARE",
+            [warehouse.pk],
+        )
+
+        if cursor.fetchone() is None:
+            raise OrderError("Warehouse is no longer active. Please retry checkout.")
+
+
 @transaction.atomic
 def place_order(
     *,
@@ -101,6 +115,7 @@ def place_order(
         if not item.product.is_active:
             raise OrderError(f"Product '{item.product.name}' is no longer available.")
     warehouse = select_warehouse(area=area, cart_items=cart_items)
+    _check_warehouse_active(warehouse)
 
     inventories = list(
         Inventory.objects.select_for_update()
