@@ -2,6 +2,7 @@ from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
+from django.urls import reverse
 from django.utils import timezone
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.token_blacklist.models import (
@@ -655,3 +656,91 @@ def test_expired_token_cleanup(customer, blacklisted):
     # Unexpired records must remain unchanged.
     assert OutstandingToken.objects.filter(pk=valid.pk).exists()
     assert BlacklistedToken.objects.filter(token_id=valid.pk).exists() == blacklisted
+
+
+@pytest.mark.django_db
+def test_admin_email_normalization(admin_client, client):
+    response = admin_client.post(
+        reverse("admin:accounts_user_add"),
+        {
+            "email": "First.Shop@Example.com",
+            "password1": PASSWORD,
+            "password2": PASSWORD,
+            "role": "customer",
+            "_save": "Save",
+        },
+    )
+
+    assert response.status_code == 302
+
+    # Verify email normalization during account creation.
+    user = User.objects.get(email="first.shop@example.com")
+
+    response = admin_client.post(
+        reverse("admin:accounts_user_change", args=[user.pk]),
+        {
+            "email": "Customer@Example.COM",
+            "role": user.role,
+            "is_active": "on",
+            "_save": "Save",
+        },
+    )
+
+    assert response.status_code == 302
+
+    user.refresh_from_db()
+    assert user.email == "customer@example.com"
+
+    # Verify login with different email casing.
+    for email in LOGIN_EMAILS:
+        response = client.post(
+            LOGIN_URL,
+            {"email": email, "password": PASSWORD},
+            format="json",
+        )
+
+        assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_admin_rejects_legacy_email_duplicate(admin_client, customer):
+    # Simulate an existing mixed-case email.
+    User.objects.filter(pk=customer.pk).update(email="Customer@Example.com")
+
+    other = User.objects.create_user("buyer@example.com")
+
+    response = admin_client.post(
+        reverse("admin:accounts_user_change", args=[other.pk]),
+        {
+            "email": "CUSTOMER@EXAMPLE.COM",
+            "role": other.role,
+            "is_active": "on",
+            "_save": "Save",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "email" in response.context["adminform"].form.errors
+
+    other.refresh_from_db()
+    assert other.email == "buyer@example.com"
+
+
+@pytest.mark.django_db
+def test_legacy_email_login_rejects_ambiguous_matches(client, customer):
+    User.objects.filter(pk=customer.pk).update(email="Customer@Example.com")
+
+    data = {
+        "email": customer.email,
+        "password": PASSWORD,
+    }
+
+    assert client.post(LOGIN_URL, data, format="json").status_code == 200
+
+    # Prevent login when multiple accounts match the same email.
+    User.objects.create_user(
+        email=customer.email,
+        password=PASSWORD,
+    )
+
+    assert client.post(LOGIN_URL, data, format="json").status_code == 401

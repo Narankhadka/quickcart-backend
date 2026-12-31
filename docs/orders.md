@@ -348,6 +348,24 @@ Released products are not automatically restored to the cart.
 Checkout and cancellation use transaction.atomic() to maintain
 database consistency.
 
+### Warehouse Availability Protection
+
+Checkout revalidates the selected warehouse before reserving inventory.
+
+A PostgreSQL FOR SHARE lock allows multiple checkout transactions
+to access the same warehouse concurrently while preventing
+conflicting warehouse updates.
+
+Warehouse deactivation uses an exclusive row lock and checks
+for unresolved orders before proceeding.
+
+If warehouse deactivation completes before checkout acquires
+its shared lock, checkout is rejected without modifying inventory
+or cart contents.
+
+Warehouse deactivation is permitted only when no unresolved
+orders remain.
+
 The system uses select_for_update() to lock rows during
 concurrency-sensitive operations.
 

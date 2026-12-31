@@ -9,10 +9,23 @@ from django.db import models
 class UserManager(BaseUserManager):
     use_in_migrations = True
 
+    @classmethod
+    def normalize_email(cls, email):
+        # Normalize email consistently across user creation and admin forms
+        return super().normalize_email(email).lower()
+
+    def get_by_natural_key(self, username):
+        # Support existing accounts with mixed-case email addresses.
+        try:
+            return self.get(email__iexact=username)
+        except self.model.MultipleObjectsReturned as error:
+            # Prevent authentication when multiple accounts match.
+            raise self.model.DoesNotExist from error
+
     def create_user(self, email, password=None, **extra):
         if not email:
             raise ValueError("Email is required")
-        user = self.model(email=self.normalize_email(email).lower(), **extra)
+        user = self.model(email=self.normalize_email(email), **extra)
         user.set_password(password)
         user.save(using=self._db)
         return user
@@ -50,6 +63,11 @@ class User(AbstractUser):
 
     def clean(self):
         super().clean()
+        if (
+            self.email
+            and User.objects.filter(email__iexact=self.email).exclude(pk=self.pk).exists()
+        ):
+            raise ValidationError({"email": "This email is already registered."})
 
         if self.role == self.Role.CUSTOMER and self.warehouse_id:
             raise ValidationError({"warehouse": "Customer cannot be assigned to a warehouse."})

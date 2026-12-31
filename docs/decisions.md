@@ -21,6 +21,16 @@ This document records the architectural and technical decisions made during the 
 
 ## 3. Authentication and Security
 
+### Email Normalization and Authentication Consistency
+
+- Normalize email addresses to lowercase during account creation
+  and modification through Django Admin.
+- Centralize email normalization in the custom UserManager.
+- Support case-insensitive authentication for legacy email addresses.
+- Prevent case-insensitive duplicate emails during admin validation.
+- Reject authentication when multiple accounts match the same email.
+- Preserve existing password validation and authentication security.
+
 - Implemented user registration with email and password validation.
 - Normalized email addresses and prevented case-insensitive duplicate registrations.
 - Prevented users from assigning privileged roles during public registration.
@@ -647,14 +657,14 @@ database round trips.
 
 | Module | Tests |
 | --- | ---: |
-| Authentication | 48 |
+| Authentication | 51 |
 | Catalog | 42 |
 | Permissions | 5 |
 | Inventory Models and Admin | 21 |
 | Stock Management | 23 |
 | Seed Demo Data | 7 |
 | Cart Management | 41 |
-| Order and Checkout | 68 |
+| Order and Checkout | 79 |
 | Warehouse Order Management | 19 |
 | Rider Assignment | 57 |
 | Rider Order Management | 17 |
@@ -664,11 +674,16 @@ database round trips.
 | Warehouse Return | 24 |
 | Production Settings | 6 |
 | Order Pagination | 2 |
-| **Total** | **451** |
+| **Total** | **465** |
 
 ### Latest Verification
 
-- All 451 automated tests passed locally.
+- All 465 automated tests passed locally.
+- Admin email normalization verified.
+- Legacy email authentication verified.
+- Case-insensitive duplicate email protection verified.
+- Warehouse deactivation restrictions verified.
+- Concurrent checkout and warehouse deactivation verified.
 - Active rider role modification restrictions verified.
 - Active rider deactivation restrictions verified.
 - Free rider account modifications verified.
