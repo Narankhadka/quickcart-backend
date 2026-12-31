@@ -457,16 +457,28 @@ def test_concurrent_assignment(
     assert list(assigned) == [(winner["id"], winner["rider_id"])]
 
 
-def edit_rider(admin_client, rider, warehouse, email=None):
+def edit_rider(
+    admin_client,
+    rider,
+    warehouse,
+    email=None,
+    role="rider",
+    is_active=True,
+):
+    data = {
+        "email": email or rider.email,
+        "role": role,
+        "warehouse": warehouse.pk,
+        "_save": "Save",
+    }
+
+    # Unchecked HTML checkboxes are omitted from form submissions.
+    if is_active:
+        data["is_active"] = "on"
+
     return admin_client.post(
         reverse("admin:accounts_user_change", args=[rider.pk]),
-        {
-            "email": email or rider.email,
-            "role": "rider",
-            "warehouse": warehouse.pk,
-            "is_active": "on",
-            "_save": "Save",
-        },
+        data,
     )
 
 
@@ -548,3 +560,61 @@ def test_transfer_vs_assignment(admin_client, api, rider, order):
     else:
         assert (assignment.status_code, transfer.status_code) == (400, 302)
         assert (order.rider_id, rider.warehouse_id) == (None, other.pk)
+
+
+@pytest.mark.parametrize("status", ["ready", "out_for_delivery", "delivery_failed"])
+@pytest.mark.parametrize(
+    "field, changes",
+    [
+        ("role", {"role": "packer"}),
+        ("is_active", {"is_active": False}),
+    ],
+)
+def test_block_busy_rider_changes(admin_client, rider, order, status, field, changes):
+    order.rider = rider
+    order.status = status
+    order.save()
+
+    response = edit_rider(
+        admin_client,
+        rider,
+        rider.warehouse,
+        **changes,
+    )
+
+    assert response.status_code == 200
+    assert field in response.context["adminform"].form.errors
+
+    # Verify that the rider account remains unchanged.
+    rider.refresh_from_db()
+
+    assert rider.role == "rider"
+    assert rider.is_active is True
+
+
+@pytest.mark.parametrize("status", [None, "delivered", "returned"])
+@pytest.mark.parametrize(
+    "field, changes, expected",
+    [
+        ("role", {"role": "packer"}, "packer"),
+        ("is_active", {"is_active": False}, False),
+    ],
+)
+def test_allow_free_rider_changes(admin_client, rider, order, status, field, changes, expected):
+    if status:
+        order.rider = rider
+        order.status = status
+        order.save()
+
+    response = edit_rider(
+        admin_client,
+        rider,
+        rider.warehouse,
+        **changes,
+    )
+
+    assert response.status_code == 302
+
+    # Verify that the requested account change was saved.
+    rider.refresh_from_db()
+    assert getattr(rider, field) == expected
