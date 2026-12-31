@@ -6,7 +6,7 @@ from queue import Queue
 from threading import Barrier
 
 import pytest
-from django.db import IntegrityError, connections, transaction
+from django.db import IntegrityError, OperationalError, connections, transaction
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -631,3 +631,136 @@ def test_warehouse_selection_query_count(
         )
 
     assert selected == warehouse
+
+
+def deactivate_warehouse(admin_client, warehouse):
+    # An unchecked checkbox is omitted from the submitted form.
+    return admin_client.post(
+        reverse("admin:inventory_warehouse_change", args=[warehouse.pk]),
+        {
+            "name": warehouse.name,
+            "area": warehouse.area,
+            "_save": "Save",
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        "confirmed",
+        "preparing",
+        "ready",
+        "out_for_delivery",
+        "delivery_failed",
+    ],
+)
+def test_block_warehouse_closure(admin_client, order, warehouse, status):
+    order.status = status
+    order.save(update_fields=["status"])
+
+    response = deactivate_warehouse(admin_client, warehouse)
+
+    assert response.status_code == 200
+    assert "is_active" in response.context["adminform"].form.errors
+
+    warehouse.refresh_from_db()
+    assert warehouse.is_active
+
+
+@pytest.mark.parametrize(
+    "status",
+    [None, "cancelled", "delivered", "returned"],
+)
+def test_allow_warehouse_closure(admin_client, warehouse, customer, status):
+    if status:
+        Order.objects.create(
+            warehouse=warehouse,
+            customer=customer,
+            status=status,
+            total=10,
+            idempotency_key="done",
+            **DETAILS,
+        )
+
+    response = deactivate_warehouse(admin_client, warehouse)
+
+    assert response.status_code == 302
+
+    warehouse.refresh_from_db()
+    assert not warehouse.is_active
+
+
+@pytest.mark.django_db(transaction=True)
+def test_checkout_blocks_concurrent_closure(customer, stock, warehouse, admin_client):
+    def attempt_closure_lock():
+        # Simulate another database connection attempting to lock the warehouse.
+        try:
+            with transaction.atomic():
+                Warehouse.objects.select_for_update(nowait=True).get(pk=warehouse.pk)
+        finally:
+            connections.close_all()
+
+    with transaction.atomic():
+        services.place_order(
+            customer=customer,
+            idempotency_key="test",
+            **DETAILS,
+        )
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with pytest.raises(OperationalError) as error:
+                pool.submit(attempt_closure_lock).result(timeout=10)
+
+            # PostgreSQL error code for lock_not_available.
+            assert error.value.__cause__.sqlstate == "55P03"
+
+    response = deactivate_warehouse(admin_client, warehouse)
+
+    assert "is_active" in response.context["adminform"].form.errors
+
+    warehouse.refresh_from_db()
+    assert warehouse.is_active
+
+
+@pytest.mark.django_db(transaction=True)
+def test_warehouse_closed_after_selection(monkeypatch, customer, stock, warehouse):
+    select = services.select_warehouse
+
+    def close_warehouse():
+        try:
+            Warehouse.objects.filter(pk=warehouse.pk).update(is_active=False)
+        finally:
+            connections.close_all()
+
+    def close_after_selection(**kwargs):
+        chosen = select(**kwargs)
+
+        # Simulate warehouse deactivation before checkout acquires its lock.
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pool.submit(close_warehouse).result(timeout=10)
+
+        return chosen
+
+    monkeypatch.setattr(
+        services,
+        "select_warehouse",
+        close_after_selection,
+    )
+
+    before = balances()
+
+    with pytest.raises(services.OrderError, match="no longer active"):
+        services.place_order(
+            customer=customer,
+            idempotency_key="test",
+            **DETAILS,
+        )
+
+    warehouse.refresh_from_db()
+
+    assert not warehouse.is_active
+    assert not Order.objects.exists()
+    assert not StockMovement.objects.exists()
+    assert balances() == before
+    assert customer.cart.items.count() == 2
