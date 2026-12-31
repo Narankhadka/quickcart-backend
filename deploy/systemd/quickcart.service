@@ -1,0 +1,18 @@
+[Unit]
+Description=QuickCart Gunicorn Application Server
+After=network.target
+
+[Service]
+User=quickcart
+Group=quickcart
+WorkingDirectory=/srv/quickcart-backend
+
+Environment=DJANGO_SETTINGS_MODULE=config.settings.production
+EnvironmentFile=/etc/quickcart/quickcart.env
+
+ExecStart=/srv/quickcart-backend/.venv/bin/gunicorn --no-control-socket config.wsgi:application
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
