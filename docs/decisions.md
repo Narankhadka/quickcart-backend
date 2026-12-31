@@ -371,16 +371,19 @@ with any of the following statuses:
 Availability is calculated dynamically using the
 is_rider_busy() function.
 
-### Rider Warehouse Transfer Protection
+### Active Rider Account Protection
 
 - Prevent warehouse transfers while a rider has an active order.
-- Allow transfers after successful delivery or warehouse return.
-- Allow transfers when no active orders exist.
+- Prevent role changes and account deactivation during active orders.
 - Allow unrelated profile updates.
-- Validate warehouse changes through Django Admin forms.
-- Use select_for_update() to prevent race conditions
-  between rider assignment and warehouse transfer.
-- Reuse the existing rider availability logic.
+- Allow account changes after successful delivery or warehouse return.
+- Reuse the existing is_rider_busy() function.
+- Use form-level validation to validate multiple account fields.
+- Use select_for_update() to prevent race conditions between
+  rider assignment and account modifications.
+
+These restrictions prevent administrative changes from interrupting
+active delivery workflows.
 
 ### Assignment and Dispatch
 
@@ -653,7 +656,7 @@ database round trips.
 | Cart Management | 41 |
 | Order and Checkout | 68 |
 | Warehouse Order Management | 19 |
-| Rider Assignment | 45 |
+| Rider Assignment | 57 |
 | Rider Order Management | 17 |
 | Order Dispatch | 22 |
 | Delivery Confirmation | 19 |
@@ -661,11 +664,14 @@ database round trips.
 | Warehouse Return | 24 |
 | Production Settings | 6 |
 | Order Pagination | 2 |
-| **Total** | **439** |
+| **Total** | **451** |
 
 ### Latest Verification
 
-- All 439 automated tests passed locally.
+- All 451 automated tests passed locally.
+- Active rider role modification restrictions verified.
+- Active rider deactivation restrictions verified.
+- Free rider account modifications verified.
 - Existing inventory modification restrictions verified.
 - Inventory creation with zero stock quantities verified.
 - Warehouse selection query count regression tests passed.

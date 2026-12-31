@@ -776,14 +776,18 @@ with any of the following statuses:
 
 Availability is calculated dynamically from existing orders.
 
-### Warehouse Transfer Restrictions
+### Active Rider Account Restrictions
 
-Administrators cannot transfer riders with active orders
-to another warehouse through Django Admin.
+Administrators cannot transfer, deactivate or change the role
+of a rider with an active order through Django Admin.
 
-Riders must complete delivery or return failed deliveries
-before a warehouse transfer is permitted.
+Restricted order statuses:
 
+- READY
+- OUT_FOR_DELIVERY
+- DELIVERY_FAILED
+
+Account changes are permitted when no active orders remain.
 Unrelated profile updates remain allowed.
 
 ### Transaction Safety
