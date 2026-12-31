@@ -1,12 +1,42 @@
+from django import forms
 from django.contrib import admin
+
+from apps.orders.models import Order
 
 from .models import Inventory, StockMovement, Warehouse
 
-# Register your models here.
+
+class WarehouseAdminForm(forms.ModelForm):
+    class Meta:
+        model = Warehouse
+        fields = "__all__"
+
+    def clean_is_active(self):
+        active = self.cleaned_data["is_active"]
+
+        if active or self.instance._state.adding:
+            return active
+
+        # Wait for ongoing checkout transactions before deactivation.
+        warehouse = Warehouse.objects.select_for_update().get(pk=self.instance.pk)
+
+        closed = [
+            Order.Status.CANCELLED,
+            Order.Status.DELIVERED,
+            Order.Status.RETURNED,
+        ]
+
+        if warehouse.is_active and warehouse.orders.exclude(status__in=closed).exists():
+            raise forms.ValidationError(
+                "Complete open orders and returns before deactivating this warehouse."
+            )
+
+        return active
 
 
 @admin.register(Warehouse)
 class WarehouseAdmin(admin.ModelAdmin):
+    form = WarehouseAdminForm
     list_display = ("id", "name", "area", "is_active")
     search_fields = ("name", "area")
     list_filter = ("is_active",)
