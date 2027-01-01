@@ -1,10 +1,11 @@
 from decimal import Decimal
 
 import pytest
+from django.db import IntegrityError, transaction
 from rest_framework.test import APIClient
 
 from apps.accounts.models import User
-from apps.catalog.models import Category, Product
+from apps.catalog.models import Brand, Category, Product
 
 pytestmark = pytest.mark.django_db
 
@@ -486,3 +487,123 @@ def test_admin_can_reactivate_product(client, admin_user, product):
 
     product.refresh_from_db()
     assert product.is_active is True
+
+
+def test_product_discount_without_brand(client, admin_user, product_data):
+    client.force_authenticate(user=admin_user)
+
+    product_data.update(
+        price="180.00",
+        mrp="200.00",
+        size="3.00",
+        unit="pcs",
+    )
+
+    response = client.post(PRODUCT_URL, product_data, format="json")
+
+    assert response.status_code == 201
+    assert response.data["brand"] is None
+    assert response.data["brand_name"] is None
+    assert response.data["discount_amount"] == "20.00"
+    assert response.data["discount_percentage"] == "10.00"
+
+
+@pytest.mark.parametrize(
+    "fields, error_field",
+    [
+        ({"size": "2.50", "unit": "pcs"}, "size"),
+        ({"size": "-5", "unit": "kg"}, "size"),
+        ({"size": "5"}, "unit"),
+        ({"unit": "kg"}, "size"),
+    ],
+)
+def test_invalid_pack(client, admin_user, product_data, fields, error_field):
+    client.force_authenticate(user=admin_user)
+    product_data.update(fields)
+
+    response = client.post(PRODUCT_URL, product_data, format="json")
+
+    assert response.status_code == 400
+    assert error_field in response.data
+    assert not Product.objects.filter(sku=product_data["sku"]).exists()
+
+
+def test_patch_checks_existing_mrp(client, admin_user, product):
+    client.force_authenticate(user=admin_user)
+
+    product.mrp = Decimal("200.00")
+    product.save()
+    old_price = product.price
+
+    response = client.patch(
+        f"{PRODUCT_URL}{product.pk}/",
+        {"price": "250.00"},
+        format="json",
+    )
+
+    assert response.status_code == 400
+    assert "mrp" in response.data
+
+    product.refresh_from_db()
+    assert product.price == old_price
+
+
+@pytest.mark.parametrize("count", [1, 20])
+def test_product_list_query_count(client, category, django_assert_num_queries, count):
+    brand = Brand.objects.create(name="Himalayan")
+
+    for i in range(count):
+        Product.objects.create(
+            sku=f"QC-{i}",
+            name=f"Rice {i}",
+            price=100,
+            category=category,
+            brand=brand,
+        )
+
+    with django_assert_num_queries(2):
+        response = client.get(PRODUCT_URL)
+
+    assert response.status_code == 200
+
+    rows = response.data["results"]
+
+    assert len(rows) == count
+    assert all(row["brand_name"] == brand.name for row in rows)
+
+
+@pytest.mark.parametrize(
+    "fields, constraint",
+    [
+        ({"price": 0}, "price_positive"),
+        ({"price": 100, "mrp": 90}, "product_mrp_gte_price"),
+        ({"size": 0, "unit": "kg"}, "product_size_positive"),
+        ({"size": 5, "unit": ""}, "product_size_unit_together"),
+        ({"size": None, "unit": "kg"}, "product_size_unit_together"),
+        (
+            {"size": Decimal("2.50"), "unit": "pcs"},
+            "product_whole_pieces",
+        ),
+    ],
+)
+def test_product_database_constraints(product, fields, constraint):
+    with pytest.raises(IntegrityError, match=constraint), transaction.atomic():
+        Product.objects.filter(pk=product.pk).update(**fields)
+
+
+@pytest.mark.parametrize(
+    "mrp, amount, percentage",
+    [
+        (None, "0.00", "0.00"),
+        ("389.34", "0.00", "0.00"),
+        ("400.00", "10.66", "2.67"),
+    ],
+)
+def test_product_discount_calculation(mrp, amount, percentage):
+    item = Product(
+        price=Decimal("389.34"),
+        mrp=Decimal(mrp) if mrp is not None else None,
+    )
+
+    assert item.discount_amount == Decimal(amount)
+    assert item.discount_percentage == Decimal(percentage)

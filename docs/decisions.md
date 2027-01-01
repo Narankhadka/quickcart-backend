@@ -123,18 +123,50 @@ devices are planned for V2.
 - Generated initial SKUs using existing product primary keys.
 - Enforced SKU uniqueness and non-nullability at the database level.
 
+### Product Details
+
+- Introduced an optional Brand model with unique brand names.
+- Protected brands referenced by existing products using PROTECT.
+- Added product descriptions, package sizes and measurement units.
+- Supported grams, kilograms, milliliters, liters and pieces.
+- Added optional MRP alongside the existing selling price.
+- Added creation and modification timestamps.
+- Preserved unknown creation dates for existing products during migration.
+
+### Pricing and Discounts
+
+- Retained price as the actual selling price used during checkout.
+- Required MRP to be greater than or equal to the selling price.
+- Calculated discount amounts and percentages dynamically.
+- Used Decimal arithmetic for accurate monetary calculations.
+- Exposed calculated discounts as read-only API fields.
+
+### Product Validation
+
+- Shared validation logic between Django Admin and DRF serializers.
+- Required size and unit to be provided together.
+- Enforced positive package sizes.
+- Restricted piece-based quantities to whole numbers.
+- Validated partial updates against existing product values.
+- Added database constraints to protect product data integrity.
+
 ### Catalog APIs
 
 - Used DRF APIView for explicit control over API behavior.
 - Implemented category and product management endpoints.
-- Optimized product queries using select_related to reduce unnecessary database queries.
+- Exposed brand, packaging, pricing and discount information.
+- Used select_related to retrieve category and brand information
+  without additional queries per product.
+- Preserved compatibility with existing products.
 
 ### Django Admin
 
-- Customized Category and Product admin interfaces.
-- Displayed product IDs, names, SKUs, categories, prices, and active status.
-- Enabled product searching by name and SKU.
-- Enabled filtering by category and active status.
+- Customized Category, Brand and Product admin interfaces.
+- Organized product fields into information, packaging,
+  pricing, status and timestamp sections.
+- Enabled product searching by name, SKU and brand name.
+- Enabled filtering by category, brand and active status.
+- Made product timestamps read-only.
 
 ## 5. Authorization and Permissions
 
@@ -658,7 +690,7 @@ database round trips.
 | Module | Tests |
 | --- | ---: |
 | Authentication | 51 |
-| Catalog | 42 |
+| Catalog | 59 |
 | Permissions | 5 |
 | Inventory Models and Admin | 21 |
 | Stock Management | 23 |
@@ -674,11 +706,16 @@ database round trips.
 | Warehouse Return | 24 |
 | Production Settings | 6 |
 | Order Pagination | 2 |
-| **Total** | **465** |
+| **Total** | **482** |
 
 ### Latest Verification
 
-- All 465 automated tests passed locally.
+- All 482 automated tests passed against isolated PostgreSQL.
+- Product pricing and discount calculations verified.
+- Product packaging validation verified.
+- Partial product update validation verified.
+- Product database constraints verified.
+- Product query count regression tests passed.
 - Admin email normalization verified.
 - Legacy email authentication verified.
 - Case-insensitive duplicate email protection verified.

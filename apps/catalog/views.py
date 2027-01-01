@@ -97,7 +97,7 @@ class ProductListCreateApiView(APIView):
         responses={200: ProductListResponseSerializer},
     )
     def get(self, request):
-        products = Product.objects.select_related("category")
+        products = Product.objects.select_related("category", "brand")
         if not (request.user.is_authenticated and request.user.role == "admin"):
             products = products.filter(is_active=True)
 
@@ -136,7 +136,7 @@ class ProductDetailApiView(APIView):
         responses={200: ProductSerializer},
     )
     def get(self, request, pk):
-        products = Product.objects.select_related("category")
+        products = Product.objects.select_related("category", "brand")
 
         if not (request.user.is_authenticated and request.user.role == "admin"):
             products = products.filter(is_active=True)
