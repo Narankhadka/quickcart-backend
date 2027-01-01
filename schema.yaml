@@ -823,6 +823,9 @@ components:
           minimum: 1
       required:
       - rider_id
+    BlankEnum:
+      enum:
+      - ''
     CartItemCreate:
       type: object
       properties:
@@ -1144,12 +1147,54 @@ components:
         category_name:
           type: string
           readOnly: true
+        brand:
+          type: integer
+          nullable: true
+        brand_name:
+          type: string
+          readOnly: true
+          nullable: true
+        description:
+          type: string
+        size:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          nullable: true
+        unit:
+          oneOf:
+          - $ref: '#/components/schemas/UnitEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         price:
           type: string
           format: decimal
           pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        mrp:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        discount_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        discount_percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
         is_active:
           type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
     Product:
       type: object
       properties:
@@ -1167,19 +1212,66 @@ components:
         category_name:
           type: string
           readOnly: true
+        brand:
+          type: integer
+          nullable: true
+        brand_name:
+          type: string
+          readOnly: true
+          nullable: true
+        description:
+          type: string
+        size:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,6}(?:\.\d{0,2})?$
+          nullable: true
+        unit:
+          oneOf:
+          - $ref: '#/components/schemas/UnitEnum'
+          - $ref: '#/components/schemas/BlankEnum'
         price:
           type: string
           format: decimal
           pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+        mrp:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+        discount_amount:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          readOnly: true
+        discount_percentage:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,2})?$
+          readOnly: true
         is_active:
           type: boolean
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
       required:
+      - brand_name
       - category
       - category_name
+      - created_at
+      - discount_amount
+      - discount_percentage
       - id
       - name
       - price
       - sku
+      - updated_at
     ProductListResponse:
       type: object
       properties:
@@ -1317,6 +1409,20 @@ components:
       required:
       - access
       - refresh
+    UnitEnum:
+      enum:
+      - g
+      - kg
+      - ml
+      - l
+      - pcs
+      type: string
+      description: |-
+        * `g` - Gram
+        * `kg` - Kilogram
+        * `ml` - Milliliter
+        * `l` - Liter
+        * `pcs` - Pieces
     WarehouseOrder:
       type: object
       properties:
