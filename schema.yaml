@@ -1156,6 +1156,11 @@ components:
           nullable: true
         description:
           type: string
+        image:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
         size:
           type: string
           format: decimal
@@ -1221,6 +1226,11 @@ components:
           nullable: true
         description:
           type: string
+        image:
+          type: string
+          format: uri
+          nullable: true
+          readOnly: true
         size:
           type: string
           format: decimal
@@ -1268,6 +1278,7 @@ components:
       - discount_amount
       - discount_percentage
       - id
+      - image
       - name
       - price
       - sku
