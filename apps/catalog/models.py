@@ -51,6 +51,10 @@ class Product(models.Model):
     sku = models.CharField(max_length=50, unique=True)
     name = models.CharField(max_length=120)
     description = models.TextField(blank=True)
+    image = models.ImageField(
+        upload_to="products/",
+        blank=True,
+    )
 
     size = models.DecimalField(
         max_digits=8,

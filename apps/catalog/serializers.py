@@ -27,6 +27,11 @@ class ProductSerializer(serializers.ModelSerializer):
         read_only=True,
         allow_null=True,
     )
+    image = serializers.ImageField(
+        read_only=True,
+        allow_null=True,
+        use_url=True,
+    )
     discount_amount = serializers.DecimalField(
         max_digits=10,
         decimal_places=2,
@@ -49,6 +54,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "brand",
             "brand_name",
             "description",
+            "image",
             "size",
             "unit",
             "price",
@@ -59,6 +65,16 @@ class ProductSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+
+    def update(self, instance, validated_data):
+        # Update only submitted fields to preserve concurrent changes.
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+
+        instance.save(update_fields=[*validated_data, "updated_at"])
+        instance.refresh_from_db()
+
+        return instance
 
     def validate(self, attrs):
         validate_product_details(

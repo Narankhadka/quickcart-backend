@@ -5,3 +5,4 @@ staticfiles/
 .coverage
 .pytest_cache/
 .vscode/
+media/

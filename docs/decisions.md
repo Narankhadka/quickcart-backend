@@ -150,6 +150,56 @@ devices are planned for V2.
 - Validated partial updates against existing product values.
 - Added database constraints to protect product data integrity.
 
+### Product Image Management
+
+- Added an optional ImageField to the Product model.
+- Supported one image per product.
+- Managed product image uploads through Django Admin.
+- Stored image paths in PostgreSQL using Django's storage system.
+- Excluded uploaded media files from version control.
+- Preserved compatibility with products without images.
+
+### Image Processing and Optimization
+
+- Used Pillow for image validation and processing.
+- Accepted JPEG, PNG and WebP images.
+- Limited uploaded images to 500 KB.
+- Limited input resolution to 20 megapixels.
+- Rejected animated and corrupted images.
+- Resized images within a maximum resolution of 1200 × 1200 pixels.
+- Preserved aspect ratios and avoided unnecessary upscaling.
+- Corrected image orientation using EXIF metadata.
+- Preserved transparency where available.
+- Converted uploaded images to WebP.
+- Applied progressive quality reduction from 85 to 70.
+- Enforced a maximum processed image size of 200 KB.
+- Generated unique filenames using UUID4.
+
+### Image Storage and Cleanup
+
+- Configured local media storage for development.
+- Served uploaded media through Django during development.
+- Used Django signals to track image replacement and deletion.
+- Scheduled unused image deletion using transaction.on_commit().
+- Preserved existing images when database transactions roll back.
+- Checked for shared image references before deleting files.
+- Avoided reprocessing existing images during unrelated admin updates.
+
+### Product Image API
+
+- Exposed read-only image URLs through product endpoints.
+- Returned null for products without images.
+- Passed request context to serializers to generate absolute URLs.
+- Restricted image uploads to Django Admin.
+- Limited product API updates to submitted fields to preserve
+  concurrent image changes.
+
+### Image Storage Limitations
+
+- Production media storage configuration remains pending.
+- Failed storage deletions may leave unused files.
+- Rolled-back uploads may require orphaned file cleanup.
+
 ### Catalog APIs
 
 - Used DRF APIView for explicit control over API behavior.
@@ -691,6 +741,7 @@ database round trips.
 | --- | ---: |
 | Authentication | 51 |
 | Catalog | 59 |
+| Product Images | 16 |
 | Permissions | 5 |
 | Inventory Models and Admin | 21 |
 | Stock Management | 23 |
@@ -706,11 +757,19 @@ database round trips.
 | Warehouse Return | 24 |
 | Production Settings | 6 |
 | Order Pagination | 2 |
-| **Total** | **482** |
+| **Total** | **498** |
 
 ### Latest Verification
 
-- All 482 automated tests passed against isolated PostgreSQL.
+- All 498 automated tests passed against isolated PostgreSQL.
+- Product image upload and WebP conversion verified.
+- Image size restrictions and invalid upload rejection verified.
+- Image resizing and aspect ratio preservation verified.
+- Product image API responses verified.
+- Image replacement, removal and deletion cleanup verified.
+- Transaction rollback protection verified.
+- Shared image preservation verified.
+- Product price updates preserve concurrent image changes.
 - Product pricing and discount calculations verified.
 - Product packaging validation verified.
 - Partial product update validation verified.

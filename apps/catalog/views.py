@@ -109,7 +109,11 @@ class ProductListCreateApiView(APIView):
         paginator.page_size = 20
         page = paginator.paginate_queryset(products, request)
 
-        serializer = ProductSerializer(page, many=True)
+        serializer = ProductSerializer(
+            page,
+            many=True,
+            context={"request": request},
+        )
         return paginator.get_paginated_response(serializer.data)
 
     @extend_schema(
@@ -119,7 +123,10 @@ class ProductListCreateApiView(APIView):
         responses={201: ProductSerializer},
     )
     def post(self, request):
-        serializer = ProductSerializer(data=request.data)
+        serializer = ProductSerializer(
+            data=request.data,
+            context={"request": request},
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
@@ -141,7 +148,10 @@ class ProductDetailApiView(APIView):
         if not (request.user.is_authenticated and request.user.role == "admin"):
             products = products.filter(is_active=True)
         product = get_object_or_404(products, pk=pk)
-        serializer = ProductSerializer(product)
+        serializer = ProductSerializer(
+            product,
+            context={"request": request},
+        )
 
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -154,7 +164,12 @@ class ProductDetailApiView(APIView):
     def patch(self, request, pk):
         product = get_object_or_404(Product, pk=pk)
 
-        serializer = ProductSerializer(product, data=request.data, partial=True)
+        serializer = ProductSerializer(
+            product,
+            data=request.data,
+            partial=True,
+            context={"request": request},
+        )
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return Response(serializer.data, status=status.HTTP_200_OK)
