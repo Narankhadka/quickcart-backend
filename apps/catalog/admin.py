@@ -1,5 +1,8 @@
+from django import forms
 from django.contrib import admin
+from django.core.files.uploadedfile import UploadedFile
 
+from .images import prepare_product_image
 from .models import Brand, Category, Product
 
 
@@ -15,8 +18,24 @@ class CategoryAdmin(admin.ModelAdmin):
     search_fields = ("name",)
 
 
+class ProductAdminForm(forms.ModelForm):
+    class Meta:
+        model = Product
+        fields = "__all__"
+
+    def clean_image(self):
+        image = self.cleaned_data["image"]
+
+        # Process only newly uploaded images.
+        if isinstance(image, UploadedFile):
+            return prepare_product_image(image)
+
+        return image
+
+
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
+    form = ProductAdminForm
     list_display = (
         "id",
         "sku",
@@ -48,6 +67,7 @@ class ProductAdmin(admin.ModelAdmin):
                     "category",
                     "brand",
                     "description",
+                    "image",
                 )
             },
         ),
