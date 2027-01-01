@@ -1,8 +1,7 @@
-from decimal import Decimal
-
 from rest_framework import serializers
 
 from .models import Category, Product
+from .validators import validate_product_details
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -23,6 +22,21 @@ class ProductSerializer(serializers.ModelSerializer):
         source="category.name",
         read_only=True,
     )
+    brand_name = serializers.CharField(
+        source="brand.name",
+        read_only=True,
+        allow_null=True,
+    )
+    discount_amount = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        read_only=True,
+    )
+    discount_percentage = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        read_only=True,
+    )
 
     class Meta:
         model = Product
@@ -32,14 +46,28 @@ class ProductSerializer(serializers.ModelSerializer):
             "name",
             "category",
             "category_name",
+            "brand",
+            "brand_name",
+            "description",
+            "size",
+            "unit",
             "price",
+            "mrp",
+            "discount_amount",
+            "discount_percentage",
             "is_active",
+            "created_at",
+            "updated_at",
         )
 
-    def validate_price(self, value: Decimal) -> Decimal:
-        if value <= 0:
-            raise serializers.ValidationError("Price must be greater than zero.")
-        return value
+    def validate(self, attrs):
+        validate_product_details(
+            price=attrs.get("price", getattr(self.instance, "price", None)),
+            mrp=attrs.get("mrp", getattr(self.instance, "mrp", None)),
+            size=attrs.get("size", getattr(self.instance, "size", None)),
+            unit=attrs.get("unit", getattr(self.instance, "unit", "")),
+        )
+        return attrs
 
 
 class ProductListResponseSerializer(serializers.Serializer):
